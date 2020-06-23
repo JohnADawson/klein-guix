@@ -30,7 +30,7 @@ number of optional arguments, unlike the procedure called FORMAT.")
 (define-public gerbil-denatting
   (package
     (name "gerbil-denatting")
-    (version "0.0.0")
+    (version "0.1.0")
     (source
      (origin
        (method git-fetch)
@@ -39,7 +39,7 @@ number of optional arguments, unlike the procedure called FORMAT.")
              (commit version)))
        (file-name (git-file-name name version))
        (sha256
-        (base32 "0m8nlqjs1bqhs7cqdf9ddj9hnm9xfmngzd5iawc0fz3qamsw1wyp"))))
+        (base32 "14lfqvjb89pd928p9l6jh6sq7ycbb2xm371hjvxnbljpq3xjb1cd"))))
     (propagated-inputs
      `(("gerbil" ,gerbil)
        ("xlsxio" ,xlsxio)
