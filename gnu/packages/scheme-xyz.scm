@@ -1,8 +1,8 @@
 (define-module (gnu packages scheme-xyz)
   #:use-module (guix packages)
   #:use-module (guix build-system gerbil)
-  #:use-module (gnu packages scheme)
-  #:use-module (gnu packages xml)
+  #:use-module (gnu packages gerbil)
+  #:use-module (gnu packages xlsxio)
   #:use-module (guix git-download)
   #:use-module ((guix licenses) #:prefix license:))
 

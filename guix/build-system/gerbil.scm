@@ -22,7 +22,7 @@
 (define (default-gerbil)
   "Return the default Gerbil package."
   ;; Do not use `@' to avoid introducing circular dependencies.
-  (let ((module (resolve-interface '(gnu packages scheme))))
+  (let ((module (resolve-interface '(gnu packages gerbil))))
     (module-ref module 'gerbil)))
 
 (define* (lower name
