@@ -3,6 +3,8 @@
   #:use-module (guix build-system gerbil)
   #:use-module (gnu packages gerbil)
   #:use-module (gnu packages xlsxio)
+  #:use-module (gnu packages base);FIXME for coreutils
+  #:use-module (gnu packages curl)
   #:use-module (guix git-download)
   #:use-module ((guix licenses) #:prefix license:))
 
@@ -30,7 +32,7 @@ number of optional arguments, unlike the procedure called FORMAT.")
 (define-public gerbil-denatting
   (package
     (name "gerbil-denatting")
-    (version "0.1.0")
+    (version "0.2.0")
     (source
      (origin
        (method git-fetch)
@@ -39,20 +41,34 @@ number of optional arguments, unlike the procedure called FORMAT.")
              (commit version)))
        (file-name (git-file-name name version))
        (sha256
-        (base32 "14lfqvjb89pd928p9l6jh6sq7ycbb2xm371hjvxnbljpq3xjb1cd"))))
+        (base32 "0n8kqas5gpi5nsy4rwflw91vvp5vkmylqmbnyk8fcg88603mr0z7"))))
+    (native-inputs
+     `(("curl" ,curl)));Needed to test the package
     (propagated-inputs
      `(("gerbil" ,gerbil)
        ("xlsxio" ,xlsxio)
+       ("coreutils" ,coreutils);FIXME denatting needs the 'date' command line utility
+       ("tzdata" ,tzdata);FIXME denatting needs the 'date' command line utility
        ("gerbil-srfi-54" ,gerbil-srfi-54)))
     (build-system gerbil-build-system)
     (arguments
      `(#:phases
        (modify-phases %standard-phases
          (add-after 'wrap 'rewrap ;Allow denat to find xlsxio's shared object
+           ; and the correct timezone information
            (lambda* (#:key inputs outputs #:allow-other-keys)
              (let ((denat (string-append (assoc-ref outputs "out") "/bin/denat"))
-                   (xlsxio (string-append (assoc-ref inputs "xlsxio") "/lib")))
-               (wrap-program denat `("LD_LIBRARY_PATH" = (,xlsxio)))))))))
+                   (xlsxio (string-append (assoc-ref inputs "xlsxio") "/lib"))
+                   (tzdir (string-append (assoc-ref inputs "tzdata")
+                                         "/share/zoneinfo")))
+               (wrap-program denat
+                 `("LD_LIBRARY_PATH" = (,xlsxio))
+                 `("TZDIR" = (,tzdir))))))
+         (add-after 'rewrap 'check
+           (lambda* (#:key inputs outputs #:allow-other-keys)
+             (let ((bin (string-append (assoc-ref outputs "out") "/bin/")))
+               (setenv "PATH" (string-append bin ":" (getenv "PATH")))
+               (invoke "make" "test")))))))
     (synopsis "Find who is hiding behind a mobile IPv4")
     (description "Denatting is a Europol-backed project whose goal is to allow
 investigators in participating countries to discover which Internet Service Provider
