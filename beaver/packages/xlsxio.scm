@@ -3,7 +3,7 @@
 ;;; This file is part of Beaver Labs' Guix Channel.
 ;;;
 
-(define-module (gnu packages xlsxio);should be in gnu packages xml
+(define-module (beaver packages xlsxio);should be in gnu packages xml
   #:use-module (gnu packages)
   #:use-module (gnu packages base)
   #:use-module (gnu packages xml)

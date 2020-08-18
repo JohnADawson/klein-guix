@@ -3,7 +3,7 @@
 ;;; This file is part of Beaver Labs' Guix channel.
 ;;;
 
-(define-module (gnu packages gerbil);should be in gnu packages scheme
+(define-module (beaver packages gerbil)
   #:use-module (gnu packages)
   #:use-module ((guix licenses)
                 #:select (lgpl2.1 asl2.0))

@@ -1,8 +1,8 @@
-(define-module (gnu packages scheme-xyz)
+(define-module (beaver packages scheme-xyz)
   #:use-module (guix packages)
   #:use-module (guix build-system gerbil)
-  #:use-module (gnu packages gerbil)
-  #:use-module (gnu packages xlsxio)
+  #:use-module (beaver packages gerbil)
+  #:use-module (beaver packages xlsxio)
   #:use-module (gnu packages base);FIXME for coreutils
   #:use-module (gnu packages curl)
   #:use-module (guix git-download)
