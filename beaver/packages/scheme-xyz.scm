@@ -5,6 +5,7 @@
   #:use-module (beaver packages xlsxio)
   #:use-module (gnu packages base);FIXME for coreutils
   #:use-module (gnu packages curl)
+  #:use-module (gnu packages statistics)
   #:use-module (guix git-download)
   #:use-module ((guix licenses) #:prefix license:))
 
@@ -32,7 +33,7 @@ number of optional arguments, unlike the procedure called FORMAT.")
 (define-public gerbil-denatting
   (package
     (name "gerbil-denatting")
-    (version "1.6.2")
+    (version "1.8.3")
     (source
      (origin
        (method git-fetch)
@@ -41,13 +42,13 @@ number of optional arguments, unlike the procedure called FORMAT.")
              (commit version)))
        (file-name (git-file-name name version))
        (sha256
-        (base32 "1d1kv13b8kp2xa3iyq08p9jl4cl22qpj0jqxw87jyjknn5lj5hpj"))))
+        (base32 "09w1ggiq5m2cf7h4r2h7wnzgadn32c3014ml4id1jkzrhryhvwca"))))
     (native-inputs
      `(("curl" ,curl)));Needed to test the package
     (propagated-inputs
      `(("gerbil" ,gerbil)
        ("xlsxio" ,xlsxio)
-       ("coreutils" ,coreutils);FIXME denatting needs the 'date' command line utility
+       ("libxls" ,libxls)
        ("tzdata" ,tzdata);FIXME denatting needs the 'date' command line utility
        ("gerbil-srfi-54" ,gerbil-srfi-54)))
     (build-system gerbil-build-system)
