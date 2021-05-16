@@ -61,85 +61,18 @@
                                           to-host to-port)))))))))))
                 (operating-system-user-services os)))))
 
-;;(define chicken-and-egg-certbot-activation
-  ;;#~(begin
-  ;;    (display (list #$@(certbot-configuration-certificates conf)))))
-  ;; (lambda _ #~(display "toto")))
-
-;;   (match-lambda
-;;    (($ <certbot-configuration> package webroot certificates email
-;;                                server rsa-key-size default-location)
-;;     #~(display "toto"))))
-    ;;(let ((names
-    ;;       (map
-    ;;        (match-lambda
-    ;;         (($ <certificate-configuration> custom-name domains challenge
-    ;;                                         authentication-hook cleanup-hook
-    ;;                                         deploy-hook)
-    ;;          (or custom-name (car domains))))
-    ;;        certficates)))
- ;;   (with-imported-modules '((guix build utils))
-  ;;    #~(begin
-    ;;      (use-modules (guix build utils))
-      ;;    (display "toto")
- ;;           (for-each
- ;;            (lambda (name)
- ;;             (mkdir-p (string-append "/etc/letsencrypt/live/" name))
- ;;              (with-output-to-file (string-append  "/tmp/" name)
- ;;                (lambda _ (display "FOOBAR"))))
-             ;;(list #$@names))))))))
-          ;;            '("a" "b" "c"))))))))
-   ;;       )))))
-;; (define chicken-and-egg-certbot-service-type
-;;   (service-type
-;;    (name 'chicken-and-egg-certbot)
-;;    (extensions
-;;     (list
-;;      (service-extension nginx-service-type
-;;                         (lambda (conf) '()))
-;;      (service-extension activation-service-type
-                        
-;;      ))))
-;;     (service-extension activation-service-type
-;;                        chicken-and-egg-certbot-activation)))
-;;   (description
-;;    "Nginx needs its certificates to run and certbot needs nginx to create the certificates, so we're kind of stuck, here, aren't we ? This service installs dummy self-signed certificates in order to let nginx start, so that certbot can do its thing and overwrite them.")))
-
-(define (self-signed-pem domain)
-  "Return a G-exp that, when invoked, creates a self-signed certificate for DOMAIN where letsencrypt would have put it."
-  (let* ((letsencrypt-dir (string-append "/etc/letsencrypt/live/" domain))
-         (fullchain-path (string-append letsencrypt-dir "/fullchain.pem"))
-         (privkey-path (string-append letsencrypt-dir "/privkey.pem")))
-    #~(let ((openssl-cmd (string-append #$openssl "/bin/openssl")))
-        (mkdir-p #$letsencrypt-dir)
-        (invoke openssl-cmd "genrsa" "-out" #$privkey-path)
-        (invoke openssl-cmd "req" "-new" "-x509" "-key" #$privkey-path "-subj" "/C=US/ST=Denial/L=Springfield/O=Dis/CN=www.example.com"
-                "-out"  #$fullchain-path))))
-(define certificate-configuration-domains (@@ (gnu services certbot) certificate-configuration-domains))
-(define certbot-configuration-certificates (@@ (gnu services certbot) certbot-configuration-certificates))
-
-(define caec-service-type
-  (service-type
-   (inherit certbot-service-type)
-   (extensions
-    (cons
-     (service-extension
-      activation-service-type
-      (lambda (conf)
-        #~(begin
-            #$@(map self-signed-pem
-                    (fold append '()
-                          (map certificate-configuration-domains (certbot-configuration-certificates conf)))))))
-     (service-type-extensions certbot-service-type)))))
-
-(define (self-signed-shepherd-service domain)
-  "Return a Shepherd service that creates self signed certificates for the specified DOMAINS."
+(define (bootstrap-certbot-shepherd-service domain)
+  "Return two shepherd services: one that creates a self signed certificate for
+the specified DOMAIN and one that depends on nginx and deletes this certificate
+and runs certbot. This is meant to sidestep the chicken-and-egg problem where
+nginx can't start because the certificate hasn't been created, and the
+certificate can't be created because we need nginx to answer the challenge."
   (let* ((letsencrypt-dir (string-append "/etc/letsencrypt/live/" domain))
          (fullchain-path (string-append letsencrypt-dir "/fullchain.pem"))
          (privkey-path (string-append letsencrypt-dir "/privkey.pem")))
     (list (shepherd-service
            (requirement '(file-systems))
-           (provision '(self-signed))
+           (provision '(bootstrap-certbot))
            (one-shot? #t)
            (modules '((guix build utils)))
            (start (with-imported-modules (source-module-closure
@@ -154,7 +87,7 @@
                         #t))))
           (shepherd-service
            (requirement '(nginx))
-           (provision '(delete-self-signed))
+           (provision '(delete-bootstraped-certbot))
            (one-shot? #t)
            (modules '((guix build utils)))
            (start (with-imported-modules (source-module-closure
@@ -166,13 +99,17 @@
                         (invoke "/var/lib/certbot/renew-certificates")
                         #t)))))))
 
-(define self-signed-service-type
+;; This service sets itself to be started before nginx (nginx depends on
+;; user-processes, and user-processes is made to depend on this service) to that
+;; the two shepherd services above will run respectively just before and just
+;; after nginx has started.
+(define bootstrap-certbot-service-type
   (service-type
-   (name 'self-signed)
+   (name 'bootstrap-certbot)
    (extensions
     (list
-     (service-extension user-processes-service-type (const '(self-signed)))
-     (service-extension shepherd-root-service-type self-signed-shepherd-service)))))
+     (service-extension user-processes-service-type (const '(bootstrap-certbot)))
+     (service-extension shepherd-root-service-type bootstrap-certbot-shepherd-service)))))
 
 (define* (https-reverse-proxy os #:key
                               email
@@ -194,15 +131,7 @@
      ((operating-system-user-services)
       (append
        (list
-      ;;  (simple-service
-      ;;   'create-temporary-bootstrap-certificates
-      ;;   activation-service-type
-      ;;   #~(let ((openssl-cmd (string-append #$openssl "/bin/openssl")))
-      ;;       (mkdir-p #$letsencrypt-dir)
-       ;;      (invoke openssl-cmd "genrsa" "-out" #$privkey-path)
-        ;;     (invoke openssl-cmd "req" "-new" "-x509" "-key" #$privkey-path "-subj" "/C=US/ST=Denial/L=Springfield/O=Dis/CN=www.example.com"
-        ;;            "-out"  #$fullchain-path)))
-        (service self-signed-service-type from-host)
+        (service bootstrap-certbot-service-type from-host)
         (service
          certbot-service-type
          (certbot-configuration
