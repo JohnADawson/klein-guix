@@ -10,6 +10,7 @@
   #:use-module (gnu system file-systems)
   #:use-module (gnu system shadow)
   #:use-module (gnu packages tls)
+  #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
   #:use-module (srfi srfi-9 gnu)
   #:use-module (ice-9 match)
@@ -87,17 +88,47 @@
              ;;(list #$@names))))))))
           ;;            '("a" "b" "c"))))))))
    ;;       )))))
-;;(define chicken-and-egg-certbot-service-type
-;;  (service-type
-;;   (name 'chicken-and-egg-certbot)
-;;   (extensions
-;;    (list
-     ;;(service-extension certbot-service-type
-     ;;                   (lambda (conf) conf))
+;; (define chicken-and-egg-certbot-service-type
+;;   (service-type
+;;    (name 'chicken-and-egg-certbot)
+;;    (extensions
+;;     (list
+;;      (service-extension nginx-service-type
+;;                         (lambda (conf) '()))
+;;      (service-extension activation-service-type
+                        
+;;      ))))
 ;;     (service-extension activation-service-type
 ;;                        chicken-and-egg-certbot-activation)))
 ;;   (description
 ;;    "Nginx needs its certificates to run and certbot needs nginx to create the certificates, so we're kind of stuck, here, aren't we ? This service installs dummy self-signed certificates in order to let nginx start, so that certbot can do its thing and overwrite them.")))
+
+(define (self-signed-pem domain)
+  "Return a G-exp that, when invoked, creates a self-signed certificate for DOMAIN where letsencrypt would have put it."
+  (let* ((letsencrypt-dir (string-append "/etc/letsencrypt/live/" domain))
+         (fullchain-path (string-append letsencrypt-dir "/fullchain.pem"))
+         (privkey-path (string-append letsencrypt-dir "/privkey.pem")))
+    #~(let ((openssl-cmd (string-append #$openssl "/bin/openssl")))
+        (mkdir-p #$letsencrypt-dir)
+        (invoke openssl-cmd "genrsa" "-out" #$privkey-path)
+        (invoke openssl-cmd "req" "-new" "-x509" "-key" #$privkey-path "-subj" "/C=US/ST=Denial/L=Springfield/O=Dis/CN=www.example.com"
+                "-out"  #$fullchain-path))))
+(define certificate-configuration-domains (@@ (gnu services certbot) certificate-configuration-domains))
+(define certbot-configuration-certificates (@@ (gnu services certbot) certbot-configuration-certificates))
+
+(define caec-service-type
+  (service-type
+   (inherit certbot-service-type)
+   (extensions
+    (cons
+     (service-extension
+      activation-service-type
+      (lambda (conf)
+        #~(begin
+            #$@(map self-signed-pem
+                    (fold append '()
+                          (map certificate-configuration-domains (certbot-configuration-certificates conf)))))))
+     (service-type-extensions certbot-service-type)))))
 
 (define* (https-reverse-proxy os #:key
                               email
@@ -105,7 +136,7 @@
                               (from-port 443)
                               (to-host "localhost")
                               (to-port 8000))
-  "Return a copy OS (an operating-system) edited in such a way that nginx is reverse-proxying the https connections it receives at FROM-HOST:FROM-PORT to TO-HOST:TO-PORT, and certbot manages the certificates for FROM-HOST."
+  "Return a copy of OS (an operating-system) edited in such a way that nginx is reverse-proxying the https connections it receives at FROM-HOST:FROM-PORT to TO-HOST:TO-PORT, and certbot manages the certificate for FROM-HOST."
   (define %nginx-deploy-hook
     (program-file
      "nginx-deploy-hook"
@@ -119,16 +150,16 @@
      ((operating-system-user-services)
       (append
        (list
-        (simple-service
-         'create-temporary-bootstrap-certificates
-         activation-service-type
-         #~(let ((openssl-cmd (string-append #$openssl "/bin/openssl")))
-             (mkdir-p #$letsencrypt-dir)
-             (invoke openssl-cmd "genrsa" "-out" #$privkey-path)
-             (invoke openssl-cmd "req" "-new" "-x509" "-key" #$privkey-path "-subj" "/C=US/ST=Denial/L=Springfield/O=Dis/CN=www.example.com"
-                     "-out"  #$fullchain-path)))
+      ;;  (simple-service
+      ;;   'create-temporary-bootstrap-certificates
+      ;;   activation-service-type
+      ;;   #~(let ((openssl-cmd (string-append #$openssl "/bin/openssl")))
+      ;;       (mkdir-p #$letsencrypt-dir)
+       ;;      (invoke openssl-cmd "genrsa" "-out" #$privkey-path)
+        ;;     (invoke openssl-cmd "req" "-new" "-x509" "-key" #$privkey-path "-subj" "/C=US/ST=Denial/L=Springfield/O=Dis/CN=www.example.com"
+         ;;            "-out"  #$fullchain-path)))
         (service
-         certbot-service-type
+         caec-service-type
          (certbot-configuration
           (email email)
           (certificates
