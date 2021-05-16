@@ -1,10 +1,12 @@
 (define-module (beaver system)
   #:use-module (guix gexp)
+  #:use-module (guix modules)
   #:use-module (gnu system)
   #:use-module (gnu services)
   #:use-module (gnu services web)
   #:use-module (gnu services base)
   #:use-module (gnu services certbot)
+  #:use-module (gnu services shepherd)
   #:use-module (gnu bootloader)
   #:use-module (gnu bootloader grub)
   #:use-module (gnu system file-systems)
@@ -130,6 +132,48 @@
                           (map certificate-configuration-domains (certbot-configuration-certificates conf)))))))
      (service-type-extensions certbot-service-type)))))
 
+(define (self-signed-shepherd-service domain)
+  "Return a Shepherd service that creates self signed certificates for the specified DOMAINS."
+  (let* ((letsencrypt-dir (string-append "/etc/letsencrypt/live/" domain))
+         (fullchain-path (string-append letsencrypt-dir "/fullchain.pem"))
+         (privkey-path (string-append letsencrypt-dir "/privkey.pem")))
+    (list (shepherd-service
+           (requirement '(file-systems))
+           (provision '(self-signed))
+           (one-shot? #t)
+           (modules '((guix build utils)))
+           (start (with-imported-modules (source-module-closure
+                                        '((guix build utils)))
+                    #~(lambda ()
+                        (let ((openssl-cmd (string-append #$openssl "/bin/openssl")))
+                          (mkdir-p #$letsencrypt-dir)
+                          (invoke openssl-cmd "genrsa" "-out" #$privkey-path)
+                          (invoke openssl-cmd "req" "-new" "-x509" "-key" #$privkey-path
+                                  "-subj" "/C=US/ST=Denial/L=Springfield/O=Dis/CN=www.example.com"
+                                  "-out"  #$fullchain-path))
+                        #t))))
+          (shepherd-service
+           (requirement '(nginx))
+           (provision '(delete-self-signed))
+           (one-shot? #t)
+           (modules '((guix build utils)))
+           (start (with-imported-modules (source-module-closure
+                                        '((guix build utils)))
+                    #~(lambda ()
+                        (delete-file #$privkey-path)
+                        (delete-file #$fullchain-path)
+                        (rmdir #$letsencrypt-dir)
+                        (invoke "/var/lib/certbot/renew-certificates")
+                        #t)))))))
+
+(define self-signed-service-type
+  (service-type
+   (name 'self-signed)
+   (extensions
+    (list
+     (service-extension user-processes-service-type (const '(self-signed)))
+     (service-extension shepherd-root-service-type self-signed-shepherd-service)))))
+
 (define* (https-reverse-proxy os #:key
                               email
                               from-host
@@ -157,9 +201,10 @@
       ;;       (mkdir-p #$letsencrypt-dir)
        ;;      (invoke openssl-cmd "genrsa" "-out" #$privkey-path)
         ;;     (invoke openssl-cmd "req" "-new" "-x509" "-key" #$privkey-path "-subj" "/C=US/ST=Denial/L=Springfield/O=Dis/CN=www.example.com"
-         ;;            "-out"  #$fullchain-path)))
+        ;;            "-out"  #$fullchain-path)))
+        (service self-signed-service-type from-host)
         (service
-         caec-service-type
+         certbot-service-type
          (certbot-configuration
           (email email)
           (certificates
