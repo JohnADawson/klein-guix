@@ -67,7 +67,8 @@
                               (privkey-path #f)
                               (from-port 443)
                               (to-host "localhost")
-                              (to-port 8000))
+                              (to-port 8000)
+                              (raw-content ""))
   "Return a copy of OS (an operating-system) edited in such a way that nginx is reverse-proxying the https connections it receives at FROM-HOST:FROM-PORT to TO-HOST:TO-PORT.
 
 Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/certs/FROM-HOST/fullchain.pem and /etc/ssl/private/FROM-HOST/privkey.pem, respectively."
@@ -94,6 +95,7 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                     (uri "/")
                     (body `(,(format #f "proxy_pass http://~a:~a;"
                                      to-host to-port))))))
+                 (raw-content raw-content)
                  (ssl-certificate fullchain-path)
                  (ssl-certificate-key privkey-path))))))
        (operating-system-user-services os))))))
