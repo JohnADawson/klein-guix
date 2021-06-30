@@ -1,12 +1,15 @@
 (define-module (beaver system)
   #:use-module (guix gexp)
   #:use-module (guix modules)
+  #:use-module (gnu)
   #:use-module (gnu system)
   #:use-module (gnu services)
   #:use-module (gnu services web)
   #:use-module (gnu services base)
   #:use-module (gnu services certbot)
   #:use-module (gnu services shepherd)
+  #:use-module (gnu services ssh)
+  #:use-module (gnu services networking)
   #:use-module (gnu bootloader)
   #:use-module (gnu bootloader grub)
   #:use-module (gnu system file-systems)
@@ -16,19 +19,22 @@
   #:use-module (srfi srfi-9)
   #:use-module (srfi srfi-9 gnu)
   #:use-module (ice-9 match)
-  #:export (minimal-operating-system
+  #:export (minimal-container
+            minimal-ovh
+            packages
             http-reverse-proxy
-            https-reverse-proxy))
+            https-reverse-proxy
+            ))
 
 
 ;; This operating system does nothing, but contains
 ;; all that is needed to run other services on it.
 ;; It could (FIXME:should!) probably be made leaner
-;; by removing unneeded utilities and the documentations, etc.
-(define minimal-operating-system
+;; by removing unneeded utilities, documentation, the guix daemon, etc.
+(define minimal-container
   (operating-system
-    (host-name "Denatting")
-    (timezone "Europe/Paris")
+    (host-name "minimal-container")
+    (timezone "UTC")
     (locale "en_US.utf8")
     (bootloader (bootloader-configuration
                  (bootloader grub-bootloader)))
@@ -36,6 +42,49 @@
     (users %base-user-accounts)
     (packages %base-packages)
     (services %base-services)))
+
+;; This operating system is the same, but with the necessary fluff needed to
+;; run it on an OVH VPS.
+;; FIXME: parametrize the ssh key
+(define minimal-ovh
+  (operating-system
+     (locale "en_US.utf8")
+     (timezone "UTC")
+     (keyboard-layout (keyboard-layout "fr"))
+     (host-name "minimal-ovh")
+     (packages
+      (append
+       (list (specification->package "nss-certs"))
+       %base-packages))
+     (services
+      (append
+       (list (service openssh-service-type
+                      (openssh-configuration
+         	      (permit-root-login 'prohibit-password)
+         	      (password-authentication? #f)
+         	      (authorized-keys
+         	       `(("root" ,(plain-file "root.pub" "ssh-rsa AAAAB3NzaC1yc2EAAAABIwAAAQEAmfA5USjlWQTCQPXwUl1w2pU0kFeBPZMgdIiaQEMSDnaq0YzIXvlBOSzNgmE/q4SMihWbITQW8ouAR2hE2z2KecXJ7FqIH3W2PskcU4TgRg4beJFVye3fHlUP+Zh8VYkPyvtyIFjs8vYibryRCqkMK2Two5zwZRET4IjZsCHPsaB1GqSP3/pQxG2dPs/agTUiIQuAw6nCQol5OMXE1TBMLqRX5xBhd9ytAh/JOoH/7GewUX3m8ErVt++2vpdfvnwG0KOA6mjklqwtXm+yX+D6vpbTjCt15tL19TWS6sCE5CM1G8ArwR7nFCCz/zVqLLWPl6Jf0F/ePa6JbYH+/fPShQ== root@minimal-ovh"))))))
+             (service dhcp-client-service-type))
+       %base-services))
+     (bootloader
+      (bootloader-configuration
+       (bootloader grub-bootloader)
+       (target "/dev/sda")
+       (keyboard-layout keyboard-layout)))
+     (initrd-modules
+      (append '("virtio_scsi") %base-initrd-modules))
+     (file-systems
+      (cons* (file-system
+               (mount-point "/")
+               (device "/dev/sda2")
+               (type "ext4"))
+             %base-file-systems))))
+
+(define (packages os packages)
+  "Return a copy of OS (an operating-system) edited in such a way that the given packages are globally available"
+  (set-fields os
+              ((operating-system-packages)
+               (append packages (operating-system-packages os)))))
 
 (define* (http-reverse-proxy os #:key 
                              (from-host "localhost")
