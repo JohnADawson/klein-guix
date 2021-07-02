@@ -43,7 +43,7 @@ number of optional arguments, unlike the procedure called FORMAT.")
 (define-public gerbil-denatting
   (package
     (name "gerbil-denatting")
-    (version "1.10.2")
+    (version "1.10.3")
     (source
      (origin
        (method git-fetch)
@@ -52,7 +52,7 @@ number of optional arguments, unlike the procedure called FORMAT.")
              (commit version)))
        (file-name (git-file-name name version))
        (sha256
-        (base32 "02wpj4g2pj6jgwdbvx7j7hlm8ig8djczp67wlfmjc5x1hfrjpm2h"))))
+        (base32 "13d19cnhsqknpwnqwdsrjbxppgzmng68yicrnffd8wh3w7jqxksp"))))
     (native-inputs
      `(("curl" ,curl)));Needed to test the package
     (propagated-inputs
