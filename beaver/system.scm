@@ -81,7 +81,13 @@
              %base-file-systems))))
 
 (define (packages os packages)
-  "Return a copy of OS (an operating-system) edited in such a way that the given packages are globally available"
+  "Return a copy of OS (an operating-system) edited in such a way that the given packages are globally available
+
+FIXME: Use a profile-service-type, e.g. add
+ (service-extension profile-service-type
+                                          (const (list package1 etc.)))
+to the os' services.
+"
   (set-fields os
               ((operating-system-packages)
                (append packages (operating-system-packages os)))))
@@ -91,7 +97,7 @@
                              (from-port 80)
                              (to-host "localhost")
                              (to-port 8000))
-  "Return a copy OS (an operating-system) edited in such a way that nginx is reverse-proxying the connections it receives at FROM-HOST:FROM-PORT to TO-HOST:TO-PORT."
+  "Return a copy of OS (an operating-system) edited in such a way that nginx is reverse-proxying the connections it receives at FROM-HOST:FROM-PORT to TO-HOST:TO-PORT."
   (set-fields os
               ((operating-system-user-services)
                (cons
