@@ -1,6 +1,7 @@
 (define-module (beaver system)
   #:use-module (guix gexp)
   #:use-module (guix modules)
+  #:use-module (guix records)
   #:use-module (gnu)
   #:use-module (gnu system)
   #:use-module (gnu services)
@@ -101,10 +102,10 @@ to the os' services.
   (set-fields os
               ((operating-system-user-services)
                (cons
-                (service
+                (simple-service
+                 (format #f "http-reverse-proxy-~a:~a->~a:~a"
+                                from-host from-port to-host to-port)
                  nginx-service-type
-                 (nginx-configuration
-                  (server-blocks
                    (list (nginx-server-configuration
                           (listen `(,(format #f "~a" from-port)))
                           (server-name `(,from-host))
@@ -113,7 +114,7 @@ to the os' services.
                             (nginx-location-configuration
                              (uri "/")
                              (body `(,(format #f "proxy_pass http://~a:~a;"
-                                          to-host to-port)))))))))))
+                                              to-host to-port)))))))))
                 (operating-system-user-services os)))))
 
 (define* (https-reverse-proxy os #:key
@@ -123,7 +124,7 @@ to the os' services.
                               (from-port 443)
                               (to-host "localhost")
                               (to-port 8000)
-                              (raw-content ""))
+                              (raw-content '()))
   "Return a copy of OS (an operating-system) edited in such a way that nginx is reverse-proxying the https connections it receives at FROM-HOST:FROM-PORT to TO-HOST:TO-PORT.
 
 Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/certs/FROM-HOST/fullchain.pem and /etc/ssl/private/FROM-HOST/privkey.pem, respectively."
@@ -137,10 +138,10 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
      os
      ((operating-system-user-services)
       (cons
-       (service
+       (simple-service
+        (format #f "https-reverse-proxy-~a:~a->~a:~a"
+                from-host from-port to-host to-port)
         nginx-service-type
-        (nginx-configuration
-         (server-blocks
           (list (nginx-server-configuration
                  (listen `(,(format #f "~a ssl" from-port)))
                  (server-name `(,from-host))
@@ -152,5 +153,5 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                                      to-host to-port))))))
                  (raw-content raw-content)
                  (ssl-certificate fullchain-path)
-                 (ssl-certificate-key privkey-path))))))
+                 (ssl-certificate-key privkey-path))))
        (operating-system-user-services os))))))
