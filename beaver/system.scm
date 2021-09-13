@@ -171,22 +171,30 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
   (set-fields
    os
    ((operating-system-user-services)
-    (cons
-     (simple-service
-      (format #f "http-static-content-~a:~a->~a"
-                from-host from-port to-dir)
-        nginx-service-type
-          (list (nginx-server-configuration
-                 (listen `(,(format #f "~a" from-port)))
-                 (server-name `(,from-host))
-                 (locations
-                  (list
-                   (nginx-location-configuration
-                    (uri "/")
-                    (body `(,(format #f "root ~a;" to-dir)
-                            "index index.html;"
-                            ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";"))))))
-                 (raw-content raw-content))))
+    (append
+     (list
+      (simple-service
+       (format #f "http-static-content-~a:~a->~a"
+               from-host from-port to-dir)
+       nginx-service-type
+       (list (nginx-server-configuration
+              (listen `(,(format #f "~a" from-port)))
+              (server-name `(,from-host))
+              (locations
+               (list
+                (nginx-location-configuration
+                 (uri "/")
+                 (body `(,(format #f "root ~a;" to-dir)
+                         "index index.html;"
+                         ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";"))))))
+              (raw-content raw-content))))
+      (simple-service
+       (format #f "mkdir-p:~a" to-dir)
+       activation-service-type
+       (with-imported-modules '((guix build utils))
+         #~(begin
+             (use-modules (guix build utils))
+             (mkdir-p #$to-dir)))))
        (operating-system-user-services os)))))
 
 (define* (https-static-content os #:key
@@ -209,22 +217,30 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
     (set-fields
      os
      ((operating-system-user-services)
-      (cons
-       (simple-service
-        (format #f "https-static-content:~a:~a->~a"
-                from-host from-port to-dir)
-        nginx-service-type
-          (list (nginx-server-configuration
-                 (listen `(,(format #f "~a ssl" from-port)))
-                 (server-name `(,from-host))
-                 (locations
-                  (list
-                   (nginx-location-configuration
-                    (uri "/")
-                    (body `(,(format #f "root ~a;" to-dir)
-                            "index index.html;"
-                            ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";"))))))
-                 (raw-content raw-content)
-                 (ssl-certificate fullchain-path)
-                 (ssl-certificate-key privkey-path))))
-       (operating-system-user-services os))))))
+      (append
+       (list
+        (simple-service
+         (format #f "https-static-content:~a:~a->~a"
+                 from-host from-port to-dir)
+         nginx-service-type
+         (list (nginx-server-configuration
+                (listen `(,(format #f "~a ssl" from-port)))
+                (server-name `(,from-host))
+                (locations
+                 (list
+                  (nginx-location-configuration
+                   (uri "/")
+                   (body `(,(format #f "root ~a;" to-dir)
+                           "index index.html;"
+                           ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";"))))))
+                (raw-content raw-content)
+                (ssl-certificate fullchain-path)
+                (ssl-certificate-key privkey-path))))
+        (simple-service
+         (format #f "mkdir-p:~a" to-dir)
+         activation-service-type
+         (with-imported-modules '((guix build utils))
+           #~(begin
+               (use-modules (guix build utils))
+               (mkdir-p #$to-dir)))))
+        (operating-system-user-services os))))))
