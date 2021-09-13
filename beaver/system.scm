@@ -97,7 +97,8 @@ to the os' services.
                              (from-host "localhost")
                              (from-port 80)
                              (to-host "localhost")
-                             (to-port 8000))
+                             (to-port 8000)
+                             (raw-content '()))
   "Return a copy of OS (an operating-system) edited in such a way that nginx is reverse-proxying the connections it receives at FROM-HOST:FROM-PORT to TO-HOST:TO-PORT."
   (set-fields os
               ((operating-system-user-services)
@@ -114,7 +115,8 @@ to the os' services.
                             (nginx-location-configuration
                              (uri "/")
                              (body `(,(format #f "proxy_pass http://~a:~a;"
-                                              to-host to-port)))))))))
+                                              to-host to-port))))))
+                          (raw-content raw-content))))
                 (operating-system-user-services os)))))
 
 (define* (https-reverse-proxy os #:key
