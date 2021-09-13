@@ -25,6 +25,8 @@
             packages
             http-reverse-proxy
             https-reverse-proxy
+            http-static-content
+            https-static-content
             ))
 
 
@@ -153,6 +155,75 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                     (uri "/")
                     (body `(,(format #f "proxy_pass http://~a:~a;"
                                      to-host to-port))))))
+                 (raw-content raw-content)
+                 (ssl-certificate fullchain-path)
+                 (ssl-certificate-key privkey-path))))
+       (operating-system-user-services os))))))
+
+
+(define* (http-static-content os #:key
+                              from-host
+                              (from-port 80)
+                              (to-dir "/var/www")
+                              (allow-dir-listing #f)
+                              (raw-content '()))
+  "Return a copy of OS (an operating-system) edited in such a way that nginx is serving static content from TO-DIR on FROM-HOST:FROM-PORT."
+  (set-fields
+   os
+   ((operating-system-user-services)
+    (cons
+     (simple-service
+      (format #f "http-static-content-~a:~a->~a"
+                from-host from-port to-dir)
+        nginx-service-type
+          (list (nginx-server-configuration
+                 (listen `(,(format #f "~a" from-port)))
+                 (server-name `(,from-host))
+                 (locations
+                  (list
+                   (nginx-location-configuration
+                    (uri "/")
+                    (body `(,(format #f "root ~a;" to-dir)
+                            "index index.html;"
+                            ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";"))))))
+                 (raw-content raw-content))))
+       (operating-system-user-services os)))))
+
+(define* (https-static-content os #:key
+                              from-host
+                              (fullchain-path #f)
+                              (privkey-path #f)
+                              (from-port 443)
+                              (to-dir "/var/www")
+                              (allow-dir-listing #f)
+                              (raw-content '()))
+  "Return a copy of OS (an operating-system) edited in such a way that nginx is serving static content from TO-DIR on FROM-HOST:FROM-PORT.
+
+Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/certs/FROM-HOST/fullchain.pem and /etc/ssl/private/FROM-HOST/privkey.pem, respectively."
+  (let ((fullchain-path
+         (or fullchain-path
+             (string-append "/etc/ssl/certs/" from-host "/fullchain.pem")))
+        (privkey-path
+         (or privkey-path
+             (string-append "/etc/ssl/private" from-host "/privkey.pem"))))
+    (set-fields
+     os
+     ((operating-system-user-services)
+      (cons
+       (simple-service
+        (format #f "https-static-content:~a:~a->~a"
+                from-host from-port to-dir)
+        nginx-service-type
+          (list (nginx-server-configuration
+                 (listen `(,(format #f "~a ssl" from-port)))
+                 (server-name `(,from-host))
+                 (locations
+                  (list
+                   (nginx-location-configuration
+                    (uri "/")
+                    (body `(,(format #f "root ~a;" to-dir)
+                            "index index.html;"
+                            ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";"))))))
                  (raw-content raw-content)
                  (ssl-certificate fullchain-path)
                  (ssl-certificate-key privkey-path))))
