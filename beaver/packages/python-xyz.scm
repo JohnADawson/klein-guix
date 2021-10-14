@@ -122,7 +122,7 @@
       "Take the power of Jinja2 templates to OpenOffice or LibreOffice.")
     (license license:expat)))
 
-(define *requisomatic-version* "1.0.2")
+(define *requisomatic-version* "1.0.3")
 
 (define-public requisomatic
   (package
@@ -136,7 +136,7 @@
              (commit version)))
       (file-name (git-file-name name version))
       (sha256
-       (base32 "17ajbdzcll8kls5paw3xj8bh3ny1q560a4ldcqg9ihmn9zc3lqd5"))))
+       (base32 "1krwhvpxcbq9xyhphb9pfn6w6qkkkrsxlnlpblvnmqcn0ql6sczp"))))
    (propagated-inputs `(("python" ,python)
                         ("python-flask" ,python-flask)
                         ("python-ipwhois" ,python-ipwhois)
