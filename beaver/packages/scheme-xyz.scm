@@ -163,11 +163,13 @@ providers within the legal framework of a judicial investigation.")
                                             (const (list gerbil-denatting)))))
                   (default-value (denatting-configuration))
                   (description "Run the denatting web application.")))
-  (set-fields os
-              ((operating-system-user-services) (cons (service denatting-service-type
-                                                               (denatting-configuration
-                                                                (user user)
-                                                                (group group)
-                                                                (log-file log-file)
-                                                                (port (format #f "~a" port))))
-                                                      (operating-system-user-services os)))))
+  (operating-system
+    (inherit os)
+    (services
+     (cons (service denatting-service-type
+                    (denatting-configuration
+                     (user user)
+                     (group group)
+                     (log-file log-file)
+                     (port (format #f "~a" port))))
+           (operating-system-user-services os)))))

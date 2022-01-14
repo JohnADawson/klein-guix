@@ -91,9 +91,10 @@ FIXME: Use a profile-service-type, e.g. add
                                           (const (list package1 etc.)))
 to the os' services.
 "
-  (set-fields os
-              ((operating-system-packages)
-               (append packages (operating-system-packages os)))))
+  (operating-system
+    (inherit os)
+    (packages
+     (append packages (operating-system-packages os)))))
 
 (define* (http-reverse-proxy os #:key 
                              (from-host "localhost")
@@ -102,24 +103,25 @@ to the os' services.
                              (to-port 8000)
                              (raw-content '()))
   "Return a copy of OS (an operating-system) edited in such a way that nginx is reverse-proxying the connections it receives at FROM-HOST:FROM-PORT to TO-HOST:TO-PORT."
-  (set-fields os
-              ((operating-system-user-services)
-               (cons
-                (simple-service
-                 (format #f "http-reverse-proxy-~a:~a->~a:~a"
-                                from-host from-port to-host to-port)
-                 nginx-service-type
-                   (list (nginx-server-configuration
-                          (listen `(,(format #f "~a" from-port)))
-                          (server-name `(,from-host))
-                          (locations
-                           (list
-                            (nginx-location-configuration
-                             (uri "/")
-                             (body `(,(format #f "proxy_pass http://~a:~a;"
-                                              to-host to-port))))))
-                          (raw-content raw-content))))
-                (operating-system-user-services os)))))
+  (operating-system
+    (inherit os)
+    (services
+     (cons
+      (simple-service
+       (format #f "http-reverse-proxy-~a:~a->~a:~a"
+               from-host from-port to-host to-port)
+       nginx-service-type
+       (list (nginx-server-configuration
+              (listen `(,(format #f "~a" from-port)))
+              (server-name `(,from-host))
+              (locations
+               (list
+                (nginx-location-configuration
+                 (uri "/")
+                 (body `(,(format #f "proxy_pass http://~a:~a;"
+                                  to-host to-port))))))
+              (raw-content raw-content))))
+      (operating-system-user-services os)))))
 
 (define* (https-reverse-proxy os #:key
                               from-host
@@ -138,9 +140,9 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
         (privkey-path
          (or privkey-path
              (string-append "/etc/ssl/private" from-host "/privkey.pem"))))
-    (set-fields
-     os
-     ((operating-system-user-services)
+    (operating-system
+     (inherit os)
+     (services
       (cons
        (simple-service
         (format #f "https-reverse-proxy-~a:~a->~a:~a"
@@ -168,9 +170,9 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                               (allow-dir-listing #f)
                               (raw-content '()))
   "Return a copy of OS (an operating-system) edited in such a way that nginx is serving static content from TO-DIR on FROM-HOST:FROM-PORT."
-  (set-fields
-   os
-   ((operating-system-user-services)
+  (operating-system
+   (inherit os)
+   (services
     (append
      (list
       (simple-service
@@ -214,9 +216,9 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
         (privkey-path
          (or privkey-path
              (string-append "/etc/ssl/private" from-host "/privkey.pem"))))
-    (set-fields
-     os
-     ((operating-system-user-services)
+    (operating-system
+     (inherit os)
+     (services
       (append
        (list
         (simple-service

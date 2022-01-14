@@ -304,13 +304,15 @@
                                      (port 8000)
                                      (ip "127.0.0.1")
                                      (log-file "/var/log/requisomatic.log"))
-  (set-fields os
-              ((operating-system-user-services) (cons (service requisomatic-service-type
-                                                             (requisomatic-configuration
-                                                              (user user)
-                                                              (group group)
-                                                              (db-file db-file)
-                                                              (log-file log-file)
-                                                              (pid-file pid-file)
-                                                              (bind-to (format #f "~a:~a" ip port))))
-                                                 (operating-system-user-services os)))))
+  (operating-system
+    (inherit os)
+    (services
+     (cons (service requisomatic-service-type
+                    (requisomatic-configuration
+                     (user user)
+                     (group group)
+                     (db-file db-file)
+                     (log-file log-file)
+                     (pid-file pid-file)
+                     (bind-to (format #f "~a:~a" ip port))))
+           (operating-system-user-services os)))))
