@@ -4,6 +4,7 @@
 (define-module (guix build-system gerbil)
   #:use-module (guix store)
   #:use-module (guix utils)
+  #:use-module (guix gexp)
   #:use-module (guix derivations)
   #:use-module (guix search-paths)
   #:use-module (guix build-system)
@@ -32,7 +33,7 @@
                 #:rest arguments)
   "Return a bag for NAME."
   (define private-keywords
-    '(#:source #:target #:inputs #:native-inputs))
+    '(#:target #:inputs #:native-inputs))
   (bag
     (name name)
     (system system)
@@ -49,51 +50,39 @@
     (build gerbil-build)
     (arguments (strip-keyword-arguments private-keywords arguments))))
 
-(define* (gerbil-build store name inputs
+(define* (gerbil-build name inputs
                        #:key
+                       source
                        (phases '(@ (guix build gerbil-build-system)
                                    %standard-phases))
                        (outputs '("out"))
                        (search-paths '())
                        (system (%current-system))
-                       (guile #f)
+                       guile
                        (imported-modules %gerbil-build-system-modules)
                        (modules '((guix build gerbil-build-system)
                                   (guix build utils))))
   "Build SOURCE using GERBIL and with INPUTS."
   (define builder
-    `(begin
-       (use-modules ,@modules)
-       (gerbil-build #:name ,name
-                     #:source ,(match (assoc-ref inputs "source")
-                                 (((? derivation? source))
-                                  (derivation->output-path source))
-                                 ((source)
-                                  source)
-                                 (source
-                                  source))
-                     #:system ,system
-                     #:phases ,phases
-                     #:outputs %outputs
-                     #:search-paths ',(map search-path-specification->sexp
-                                           search-paths)
-                     #:inputs %build-inputs)))
+    (with-imported-modules imported-modules
+    #~(begin
+        (use-modules #$@modules)
 
-  (define guile-for-build
-    (match guile
-      ((? package?)
-       (package-derivation store guile system #:graft? #f))
-      (#f                                         ; the default
-       (let* ((distro (resolve-interface '(gnu packages commencement)))
-              (guile  (module-ref distro 'guile-final)))
-         (package-derivation store guile system #:graft? #f)))))
+        #$(with-build-variables inputs outputs
+            #~(gerbil-build #:name #$name
+                            #:source #+source
+                            #:system #$system
+                            #:phases #$phases
+                            #:outputs %outputs
+                            #:search-paths '#$(sexp->gexp
+                                               (map search-path-specification->sexp
+                                                    search-paths))
+                            #:inputs %build-inputs)))))
 
-  (build-expression->derivation store name builder
-                                #:inputs inputs
-                                #:system system
-                                #:modules imported-modules
-                                #:outputs outputs
-                                #:guile-for-build guile-for-build))
+  (gexp->derivation name builder
+                    #:system system
+                    #:modules imported-modules
+                    #:guile-for-build guile))
 
 (define gerbil-build-system
   (build-system
