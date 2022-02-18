@@ -11,6 +11,7 @@
   #:use-module (gnu services shepherd)
   #:use-module (gnu services ssh)
   #:use-module (gnu services networking)
+  #:use-module (gnu services telephony)
   #:use-module (gnu bootloader)
   #:use-module (gnu bootloader grub)
   #:use-module (gnu system file-systems)
@@ -27,6 +28,7 @@
             https-reverse-proxy
             http-static-content
             https-static-content
+            mumble
             ))
 
 
@@ -246,3 +248,23 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                (use-modules (guix build utils))
                (mkdir-p #$to-dir)))))
         (operating-system-user-services os))))))
+
+(define* (mumble os #:key
+                 (welcome "Mumble Mumble")
+                 (password "hunter2")
+                 (fullchain-path #f)
+                 (privkey-path #f)
+                 (port 64738))
+  (operating-system
+    (inherit os)
+    (services
+     (append
+      (list
+       (service murmur-service-type
+                (murmur-configuration
+                 (welcome-text welcome)
+                 (port port)
+                 (server-password password)
+                 (ssl-cert fullchain-path)
+                 (ssl-key privkey-path))))
+      (operating-system-user-services os)))))
