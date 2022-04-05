@@ -29,6 +29,7 @@
             http-static-content
             https-static-content
             mumble
+            users
             ))
 
 
@@ -97,6 +98,19 @@ to the os' services.
     (inherit os)
     (packages
      (append packages (operating-system-packages os)))))
+
+(define* (users os #:rest users)
+  "Return a copy of OS (an operating-system) edited in such a way that the given users exist on the system."
+  (operating-system
+    (inherit os)
+    (users
+     (append (map (lambda (username)
+                    (user-account
+                     (name username)
+                     (group "users")
+                     (home-directory (string-append "/home/" username))))
+                  users)
+         (operating-system-users os)))))
 
 (define* (http-reverse-proxy os #:key 
                              (from-host "localhost")
