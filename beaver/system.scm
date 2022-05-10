@@ -121,7 +121,7 @@ to the os' services.
      (cons (user-account
             (name user)
             (group "users")
-            (home-directory (string-append "/home" user)))
+            (home-directory (string-append "/home/" user)))
            (operating-system-users os)))
     (services
      (cons
