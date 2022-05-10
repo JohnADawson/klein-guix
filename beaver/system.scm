@@ -30,6 +30,7 @@
             https-static-content
             mumble
             users
+            user
             ))
 
 
@@ -111,6 +112,25 @@ to the os' services.
                      (home-directory (string-append "/home/" username))))
                   users)
          (operating-system-users os)))))
+
+(define* (user os user #:rest pubkeyfiles)
+  "Return a copy of OS (an operating-system) edited in such a way that the given user exists on the system and the given key file names contain the associated public keys."
+  (operating-system
+    (inherit os)
+    (users
+     (cons (user-account
+            (name user)
+            (group "users")
+            (home-directory (string-append "/home" user)))
+           (operating-system-users os)))
+    (services
+     (cons
+      (simple-service
+       (format #f "ssh keys for user ~a" user)
+       openssh-service-type
+       (const `((,user
+                 ,@(map (lambda (f) (local-file f)) pubkeyfiles)))))
+      (operating-system-user-services os)))))
 
 (define* (http-reverse-proxy os #:key 
                              (from-host "localhost")
