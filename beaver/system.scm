@@ -30,7 +30,7 @@
             https-static-content
             mumble
             users
-            user
+            ssh-user
             ))
 
 
@@ -65,7 +65,8 @@
        %base-packages))
      (services
       (append
-       (list (service openssh-service-type
+       (list
+        (service openssh-service-type
                       (openssh-configuration
          	      (permit-root-login 'prohibit-password)
          	      (password-authentication? #f)
@@ -113,7 +114,7 @@ to the os' services.
                   users)
          (operating-system-users os)))))
 
-(define* (user os user #:rest pubkeyfiles)
+(define* (ssh-user os user pubkeyfile)
   "Return a copy of OS (an operating-system) edited in such a way that the given user exists on the system and the given key file names contain the associated public keys."
   (operating-system
     (inherit os)
@@ -123,14 +124,13 @@ to the os' services.
             (group "users")
             (home-directory (string-append "/home/" user)))
            (operating-system-users os)))
-    (services
-     (cons
-      (simple-service
-       (format #f "ssh keys for user ~a" user)
-       openssh-service-type
-       (const `((,user
-                 ,@(map (lambda (f) (local-file f)) pubkeyfiles)))))
-      (operating-system-user-services os)))))
+     (services
+      (cons
+       (simple-service
+        (format #f "ssh keys for user ~a" user)
+        openssh-service-type
+        `((,user ,(local-file pubkeyfile))))
+       (operating-system-user-services os)))))
 
 (define* (http-reverse-proxy os #:key 
                              (from-host "localhost")
