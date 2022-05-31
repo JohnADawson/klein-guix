@@ -114,7 +114,7 @@ to the os' services.
                   users)
          (operating-system-users os)))))
 
-(define* (ssh-user os user pubkeyfile)
+(define* (ssh-user os user #:rest pubkeyfiles)
   "Return a copy of OS (an operating-system) edited in such a way that the given user exists on the system and the given key file names contain the associated public keys."
   (operating-system
     (inherit os)
@@ -125,11 +125,13 @@ to the os' services.
             (home-directory (string-append "/home/" user)))
            (operating-system-users os)))
      (services
-      (cons
-       (simple-service
-        (format #f "ssh keys for user ~a" user)
-        openssh-service-type
-        `((,user ,(local-file pubkeyfile))))
+      (append
+       (map (lambda (keyfile)
+              (simple-service
+               (format #f "ssh key ~a for user ~a" keyfile user)
+               openssh-service-type
+               `((,user ,(local-file keyfile)))))
+            pubkeyfiles)
        (operating-system-user-services os)))))
 
 (define* (http-reverse-proxy os #:key 
