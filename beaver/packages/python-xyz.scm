@@ -95,80 +95,24 @@
       "A fast and complete Python implementation of Markdown")
     (license license:expat)))
 
-
-;; Version 2.11.3 is the last one to be supported by secretary, which hasn't
-;; been updated in a while https://github.com/christopher-ramirez/secretary/issues/73
-(define-public python-jinja2-2
-  (package
-    (inherit python-jinja2)
-    (version "2.11.3")
-    (arguments
-     `(#:phases
-       (modify-phases %standard-phases
-         (delete 'check))))
-    (source
-     (origin
-       (method url-fetch)
-       (uri (pypi-uri "Jinja2" version))
-       (sha256
-        (base32
-         "1iiklf3wns67y5lfcacxma5vxfpb7h2a67xbghs01s0avqrq9md6"))))))
-
-;; Pinning jinja2 to an old version forces us to use an old version of flask as well
-(define-public python-flask-1.1.4
-  (package
-    (name "python-flask")
-    (version "1.1.4")
-    (source (origin
-              (method url-fetch)
-              (uri (pypi-uri "Flask" version))
-              (sha256
-               (base32
-                "15ni4xlm57a15f5hipp8w0c9zba20179bvfns2392fiq1lcbdghg"))))
-    (build-system python-build-system)
-    (arguments
-     '(#:phases
-       (modify-phases %standard-phases
-         (delete 'check))))
-    (propagated-inputs
-     (list python-itsdangerous-1 python-jinja2-2 python-click-7 python-werkzeug-1.0))
-    (home-page "https://www.palletsprojects.com/p/flask/")
-    (synopsis "Microframework based on Werkzeug, Jinja2 and good intentions")
-    (description "Flask is a micro web framework based on the Werkzeug toolkit
-and Jinja2 template engine.  It is called a micro framework because it does not
-presume or force a developer to use a particular tool or library.")
-    (license license:bsd-3)))
-
-(define-public python-itsdangerous-1
-  (package
-    (inherit python-itsdangerous)
-    (version "1.1.0")
-    ;(arguments
-    ; `(#:phases
-    ;   (modify-phases %standard-phases
-    ;     (delete 'check))))
-    (source
-     (origin
-       (method url-fetch)
-       (uri (pypi-uri "itsdangerous" version))
-       (sha256
-        (base32
-         "068zpbksq5q2z4dckh2k1zbcq43ay74ylqn77rni797j0wyh66rj"))))))
-
 (define-public python-secretary
   (package
     (name "python-secretary")
-    (version "0.2.19")
+    (version "ebaa46b1378a21af6cfd914a1804b359ddd9a3e5")
     (source
       (origin
-        (method url-fetch)
-        (uri (pypi-uri "secretary" version))
-        (sha256
-          (base32
-            "1llclidh3p4z199zzrhgp8b14v29iyai6h6n8bp1p20y9d2zpy4h"))))
+        (method git-fetch)
+      (uri (git-reference
+            (url "https://github.com/Jenselme/secretary")
+            ;; Fork of the official https://github.com/christopher-ramirez/secretary
+            ;; The fork works with the new version of jinja
+            (commit version)))
+      (file-name (git-file-name name version))
+      (sha256
+       (base32 "1bdp70kkc9ihc5hzn1nvqcdrfx5rvwq3c1sj49b2r4djc1arpy3i"))))
     (build-system python-build-system)
     (propagated-inputs
-      `(("python-jinja2" ,python-jinja2-2)
+      `(("python-jinja2" ,python-jinja2)
         ("python-markdown2" ,python-markdown2)))
     (arguments
      `(#:phases
@@ -198,7 +142,7 @@ presume or force a developer to use a particular tool or library.")
       (sha256
        (base32 "1krwhvpxcbq9xyhphb9pfn6w6qkkkrsxlnlpblvnmqcn0ql6sczp"))))
    (propagated-inputs `(("python" ,python)
-                        ("python-flask" ,python-flask-1.1.4)
+                        ("python-flask" ,python-flask)
                         ("python-ipwhois" ,python-ipwhois)
                         ("python-pandas" ,python-pandas)
                         ("python-pygments" ,python-pygments)
