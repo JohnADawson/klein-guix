@@ -95,6 +95,25 @@
       "A fast and complete Python implementation of Markdown")
     (license license:expat)))
 
+
+;; Version 2.11.3 is the last one to be supported by secretary, which hasn't
+;; been updated in a while https://github.com/christopher-ramirez/secretary/issues/73
+(define-public python-jinja2-2
+  (package
+    (inherit python-jinja2)
+    (version "2.11.3")
+    (arguments
+     `(#:phases
+       (modify-phases %standard-phases
+         (delete 'check))))
+    (source
+     (origin
+       (method url-fetch)
+       (uri (pypi-uri "Jinja2" version))
+       (sha256
+        (base32
+         "1iiklf3wns67y5lfcacxma5vxfpb7h2a67xbghs01s0avqrq9md6"))))))
+
 (define-public python-secretary
   (package
     (name "python-secretary")
@@ -108,12 +127,12 @@
             "1llclidh3p4z199zzrhgp8b14v29iyai6h6n8bp1p20y9d2zpy4h"))))
     (build-system python-build-system)
     (propagated-inputs
-      `(("python-jinja2" ,python-jinja2)
+      `(("python-jinja2" ,python-jinja2-2)
         ("python-markdown2" ,python-markdown2)))
-        (arguments
-         `(#:phases
-           (modify-phases %standard-phases
-                          (delete 'check))))
+    (arguments
+     `(#:phases
+       (modify-phases %standard-phases
+         (delete 'check))))
     (home-page
       "https://github.com/christopher-ramirez/secretary")
     (synopsis
