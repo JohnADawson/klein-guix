@@ -114,6 +114,47 @@
         (base32
          "1iiklf3wns67y5lfcacxma5vxfpb7h2a67xbghs01s0avqrq9md6"))))))
 
+;; Pinning jinja2 to an old version forces us to use an old version of flask as well
+(define-public python-flask-1.1.4
+  (package
+    (name "python-flask")
+    (version "1.1.4")
+    (source (origin
+              (method url-fetch)
+              (uri (pypi-uri "Flask" version))
+              (sha256
+               (base32
+                "15ni4xlm57a15f5hipp8w0c9zba20179bvfns2392fiq1lcbdghg"))))
+    (build-system python-build-system)
+    (arguments
+     '(#:phases
+       (modify-phases %standard-phases
+         (delete 'check))))
+    (propagated-inputs
+     (list python-itsdangerous-1 python-jinja2-2 python-click-7 python-werkzeug-1.0))
+    (home-page "https://www.palletsprojects.com/p/flask/")
+    (synopsis "Microframework based on Werkzeug, Jinja2 and good intentions")
+    (description "Flask is a micro web framework based on the Werkzeug toolkit
+and Jinja2 template engine.  It is called a micro framework because it does not
+presume or force a developer to use a particular tool or library.")
+    (license license:bsd-3)))
+
+(define-public python-itsdangerous-1
+  (package
+    (inherit python-itsdangerous)
+    (version "1.1.0")
+    ;(arguments
+    ; `(#:phases
+    ;   (modify-phases %standard-phases
+    ;     (delete 'check))))
+    (source
+     (origin
+       (method url-fetch)
+       (uri (pypi-uri "itsdangerous" version))
+       (sha256
+        (base32
+         "068zpbksq5q2z4dckh2k1zbcq43ay74ylqn77rni797j0wyh66rj"))))))
+
 (define-public python-secretary
   (package
     (name "python-secretary")
@@ -157,7 +198,7 @@
       (sha256
        (base32 "1krwhvpxcbq9xyhphb9pfn6w6qkkkrsxlnlpblvnmqcn0ql6sczp"))))
    (propagated-inputs `(("python" ,python)
-                        ("python-flask" ,python-flask)
+                        ("python-flask" ,python-flask-1.1.4)
                         ("python-ipwhois" ,python-ipwhois)
                         ("python-pandas" ,python-pandas)
                         ("python-pygments" ,python-pygments)
