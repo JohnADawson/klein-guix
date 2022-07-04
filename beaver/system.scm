@@ -139,7 +139,8 @@ to the os' services.
                              (from-port 80)
                              (to-host "localhost")
                              (to-port 8000)
-                             (raw-content '()))
+                             (raw-content '())
+                             (loc-conf-strings '()))
   "Return a copy of OS (an operating-system) edited in such a way that nginx is reverse-proxying the connections it receives at FROM-HOST:FROM-PORT to TO-HOST:TO-PORT."
   (operating-system
     (inherit os)
@@ -157,7 +158,8 @@ to the os' services.
                 (nginx-location-configuration
                  (uri "/")
                  (body `(,(format #f "proxy_pass http://~a:~a;"
-                                  to-host to-port))))))
+                                  to-host to-port)
+                         ,@loc-conf-strings)))))
               (raw-content raw-content))))
       (operating-system-user-services os)))))
 
@@ -168,7 +170,8 @@ to the os' services.
                               (from-port 443)
                               (to-host "localhost")
                               (to-port 8000)
-                              (raw-content '()))
+                              (raw-content '())
+                              (loc-conf-strings '()))
   "Return a copy of OS (an operating-system) edited in such a way that nginx is reverse-proxying the https connections it receives at FROM-HOST:FROM-PORT to TO-HOST:TO-PORT.
 
 Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/certs/FROM-HOST/fullchain.pem and /etc/ssl/private/FROM-HOST/privkey.pem, respectively."
@@ -194,7 +197,8 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                    (nginx-location-configuration
                     (uri "/")
                     (body `(,(format #f "proxy_pass http://~a:~a;"
-                                     to-host to-port))))))
+                                     to-host to-port)
+                            ,@loc-conf-strings)))))
                  (raw-content raw-content)
                  (ssl-certificate fullchain-path)
                  (ssl-certificate-key privkey-path))))
@@ -206,7 +210,8 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                               (from-port 80)
                               (to-dir "/var/www")
                               (allow-dir-listing #f)
-                              (raw-content '()))
+                              (raw-content '())
+                              (loc-conf-strings '()))
   "Return a copy of OS (an operating-system) edited in such a way that nginx is serving static content from TO-DIR on FROM-HOST:FROM-PORT."
   (operating-system
    (inherit os)
@@ -226,7 +231,8 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                  (uri "/")
                  (body `(,(format #f "root ~a;" to-dir)
                          "index index.html;"
-                         ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";"))))))
+                         ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
+                         ,@loc-conf-strings)))))
               (raw-content raw-content))))
       (simple-service
        (format #f "mkdir-p:~a" to-dir)
@@ -244,7 +250,8 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                               (from-port 443)
                               (to-dir "/var/www")
                               (allow-dir-listing #f)
-                              (raw-content '()))
+                              (raw-content '())
+                              (loc-conf-strings '()))
   "Return a copy of OS (an operating-system) edited in such a way that nginx is serving static content from TO-DIR on FROM-HOST:FROM-PORT.
 
 Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/certs/FROM-HOST/fullchain.pem and /etc/ssl/private/FROM-HOST/privkey.pem, respectively."
@@ -272,7 +279,8 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                    (uri "/")
                    (body `(,(format #f "root ~a;" to-dir)
                            "index index.html;"
-                           ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";"))))))
+                           ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
+                           ,@loc-conf-strings)))))
                 (raw-content raw-content)
                 (ssl-certificate fullchain-path)
                 (ssl-certificate-key privkey-path))))
