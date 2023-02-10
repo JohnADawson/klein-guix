@@ -31,6 +31,7 @@
             mumble
             users
             ssh-user
+            ->
             ))
 
 
@@ -49,6 +50,14 @@
     (users %base-user-accounts)
     (packages %base-packages)
     (services %base-services)))
+
+;; From https://gist.github.com/emanon-was/ed12f6023e2d6328334a
+(define-syntax ->
+  (syntax-rules ()
+    ((_ x) x)
+    ((_ x (form more ...)) (form x more ...))
+    ((_ x form) (form x))
+    ((_ x form more ...) (-> (-> x form) more ...))))
 
 ;; This operating system is the same, but with the necessary fluff needed to
 ;; run it on an OVH VPS.
