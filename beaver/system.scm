@@ -61,8 +61,7 @@
 
 ;; This operating system is the same, but with the necessary fluff needed to
 ;; run it on an OVH VPS.
-;; FIXME: parametrize the ssh key
-(define minimal-ovh
+(define (minimal-ovh ssh-public-key)
   (operating-system
      (locale "en_US.utf8")
      (timezone "UTC")
@@ -80,7 +79,7 @@
          	      (permit-root-login 'prohibit-password)
          	      (password-authentication? #f)
          	      (authorized-keys
-         	       `(("root" ,(plain-file "root.pub" "ssh-rsa AAAAB3NzaC1yc2EAAAABIwAAAQEAmfA5USjlWQTCQPXwUl1w2pU0kFeBPZMgdIiaQEMSDnaq0YzIXvlBOSzNgmE/q4SMihWbITQW8ouAR2hE2z2KecXJ7FqIH3W2PskcU4TgRg4beJFVye3fHlUP+Zh8VYkPyvtyIFjs8vYibryRCqkMK2Two5zwZRET4IjZsCHPsaB1GqSP3/pQxG2dPs/agTUiIQuAw6nCQol5OMXE1TBMLqRX5xBhd9ytAh/JOoH/7GewUX3m8ErVt++2vpdfvnwG0KOA6mjklqwtXm+yX+D6vpbTjCt15tL19TWS6sCE5CM1G8ArwR7nFCCz/zVqLLWPl6Jf0F/ePa6JbYH+/fPShQ== root@minimal-ovh"))))))
+         	       `(("root" ,(plain-file "root.pub" ssh-public-key))))))
              (service dhcp-client-service-type))
        %base-services))
      (bootloader
