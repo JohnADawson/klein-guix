@@ -96,6 +96,15 @@
                (type "ext4"))
              %base-file-systems))))
 
+(define (add-services os . services)
+  "Add the given services to the given os"
+  (operating-system
+    (inherit os)
+    (services
+     (append
+      services
+      (operating-system-user-services os)))))
+
 (define (packages os packages)
   "Return a copy of OS (an operating-system) edited in such a way that the given packages are globally available
 
@@ -150,26 +159,23 @@ to the os' services.
                              (raw-content '())
                              (loc-conf-strings '()))
   "Return a copy of OS (an operating-system) edited in such a way that nginx is reverse-proxying the connections it receives at FROM-HOST:FROM-PORT to TO-HOST:TO-PORT."
-  (operating-system
-    (inherit os)
-    (services
-     (cons
-      (simple-service
-       (format #f "http-reverse-proxy-~a:~a->~a:~a"
-               from-host from-port to-host to-port)
-       nginx-service-type
-       (list (nginx-server-configuration
-              (listen `(,(format #f "~a" from-port)))
-              (server-name `(,from-host))
-              (locations
-               (list
-                (nginx-location-configuration
-                 (uri "/")
-                 (body `(,(format #f "proxy_pass http://~a:~a;"
-                                  to-host to-port)
-                         ,@loc-conf-strings)))))
-              (raw-content raw-content))))
-      (operating-system-user-services os)))))
+  (add-services
+   os
+   (simple-service
+    (format #f "http-reverse-proxy-~a:~a->~a:~a"
+            from-host from-port to-host to-port)
+    nginx-service-type
+    (list (nginx-server-configuration
+           (listen `(,(format #f "~a" from-port)))
+           (server-name `(,from-host))
+           (locations
+            (list
+             (nginx-location-configuration
+              (uri "/")
+              (body `(,(format #f "proxy_pass http://~a:~a;"
+                               to-host to-port)
+                      ,@loc-conf-strings)))))
+           (raw-content raw-content))))))
 
 (define* (https-reverse-proxy os #:key
                               from-host
@@ -189,29 +195,25 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
         (privkey-path
          (or privkey-path
              (string-append "/etc/ssl/private" from-host "/privkey.pem"))))
-    (operating-system
-     (inherit os)
-     (services
-      (cons
-       (simple-service
-        (format #f "https-reverse-proxy-~a:~a->~a:~a"
-                from-host from-port to-host to-port)
-        nginx-service-type
-          (list (nginx-server-configuration
-                 (listen `(,(format #f "~a ssl" from-port)))
-                 (server-name `(,from-host))
-                 (locations
-                  (list
-                   (nginx-location-configuration
-                    (uri "/")
-                    (body `(,(format #f "proxy_pass http://~a:~a;"
-                                     to-host to-port)
-                            ,@loc-conf-strings)))))
-                 (raw-content raw-content)
-                 (ssl-certificate fullchain-path)
-                 (ssl-certificate-key privkey-path))))
-       (operating-system-user-services os))))))
-
+    (add-services
+     os
+     (simple-service
+      (format #f "https-reverse-proxy-~a:~a->~a:~a"
+              from-host from-port to-host to-port)
+      nginx-service-type
+      (list (nginx-server-configuration
+             (listen `(,(format #f "~a ssl" from-port)))
+             (server-name `(,from-host))
+             (locations
+              (list
+               (nginx-location-configuration
+                (uri "/")
+                (body `(,(format #f "proxy_pass http://~a:~a;"
+                                 to-host to-port)
+                        ,@loc-conf-strings)))))
+             (raw-content raw-content)
+             (ssl-certificate fullchain-path)
+             (ssl-certificate-key privkey-path)))))))
 
 (define* (http-static-content os #:key
                               from-host
@@ -221,35 +223,31 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                               (raw-content '())
                               (loc-conf-strings '()))
   "Return a copy of OS (an operating-system) edited in such a way that nginx is serving static content from TO-DIR on FROM-HOST:FROM-PORT."
-  (operating-system
-   (inherit os)
-   (services
-    (append
-     (list
-      (simple-service
-       (format #f "http-static-content-~a:~a->~a"
-               from-host from-port to-dir)
-       nginx-service-type
-       (list (nginx-server-configuration
-              (listen `(,(format #f "~a" from-port)))
-              (server-name `(,from-host))
-              (locations
-               (list
-                (nginx-location-configuration
-                 (uri "/")
-                 (body `(,(format #f "root ~a;" to-dir)
-                         "index index.html;"
-                         ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
-                         ,@loc-conf-strings)))))
-              (raw-content raw-content))))
-      (simple-service
-       (format #f "mkdir-p:~a" to-dir)
-       activation-service-type
-       (with-imported-modules '((guix build utils))
-         #~(begin
-             (use-modules (guix build utils))
-             (mkdir-p #$to-dir)))))
-       (operating-system-user-services os)))))
+  (add-services
+   os
+   (simple-service
+    (format #f "http-static-content-~a:~a->~a"
+            from-host from-port to-dir)
+    nginx-service-type
+    (list (nginx-server-configuration
+           (listen `(,(format #f "~a" from-port)))
+           (server-name `(,from-host))
+           (locations
+            (list
+             (nginx-location-configuration
+              (uri "/")
+              (body `(,(format #f "root ~a;" to-dir)
+                      "index index.html;"
+                      ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
+                      ,@loc-conf-strings)))))
+           (raw-content raw-content))))
+   (simple-service
+    (format #f "mkdir-p:~a" to-dir)
+    activation-service-type
+    (with-imported-modules '((guix build utils))
+      #~(begin
+          (use-modules (guix build utils))
+          (mkdir-p #$to-dir))))))
 
 (define* (https-static-content os #:key
                               from-host
@@ -269,37 +267,33 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
         (privkey-path
          (or privkey-path
              (string-append "/etc/ssl/private" from-host "/privkey.pem"))))
-    (operating-system
-     (inherit os)
-     (services
-      (append
-       (list
-        (simple-service
-         (format #f "https-static-content:~a:~a->~a"
-                 from-host from-port to-dir)
-         nginx-service-type
-         (list (nginx-server-configuration
-                (listen `(,(format #f "~a ssl" from-port)))
-                (server-name `(,from-host))
-                (locations
-                 (list
-                  (nginx-location-configuration
-                   (uri "/")
-                   (body `(,(format #f "root ~a;" to-dir)
-                           "index index.html;"
-                           ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
-                           ,@loc-conf-strings)))))
-                (raw-content raw-content)
-                (ssl-certificate fullchain-path)
-                (ssl-certificate-key privkey-path))))
-        (simple-service
-         (format #f "mkdir-p:~a" to-dir)
-         activation-service-type
-         (with-imported-modules '((guix build utils))
-           #~(begin
-               (use-modules (guix build utils))
-               (mkdir-p #$to-dir)))))
-        (operating-system-user-services os))))))
+    (add-services
+     os
+     (simple-service
+      (format #f "https-static-content:~a:~a->~a"
+              from-host from-port to-dir)
+      nginx-service-type
+      (list (nginx-server-configuration
+             (listen `(,(format #f "~a ssl" from-port)))
+             (server-name `(,from-host))
+             (locations
+              (list
+               (nginx-location-configuration
+                (uri "/")
+                (body `(,(format #f "root ~a;" to-dir)
+                        "index index.html;"
+                        ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
+                        ,@loc-conf-strings)))))
+             (raw-content raw-content)
+             (ssl-certificate fullchain-path)
+             (ssl-certificate-key privkey-path))))
+     (simple-service
+      (format #f "mkdir-p:~a" to-dir)
+      activation-service-type
+      (with-imported-modules '((guix build utils))
+        #~(begin
+            (use-modules (guix build utils))
+            (mkdir-p #$to-dir)))))))
 
 (define* (mumble os #:key
                  (welcome "Mumble Mumble")
@@ -307,16 +301,13 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                  (fullchain-path #f)
                  (privkey-path #f)
                  (port 64738))
-  (operating-system
-    (inherit os)
-    (services
-     (append
-      (list
-       (service murmur-service-type
-                (murmur-configuration
-                 (welcome-text welcome)
-                 (port port)
-                 (server-password password)
-                 (ssl-cert fullchain-path)
-                 (ssl-key privkey-path))))
-      (operating-system-user-services os)))))
+  "Return a copy of OS (an operating-system) edited in such a way that a mumble server is running."
+  (add-services
+   os
+   (service murmur-service-type
+            (murmur-configuration
+             (welcome-text welcome)
+             (port port)
+             (server-password password)
+             (ssl-cert fullchain-path)
+             (ssl-key privkey-path)))))
