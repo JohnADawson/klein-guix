@@ -174,6 +174,8 @@ to the os' services.
               (uri "/")
               (body `(,(format #f "proxy_pass http://~a:~a;"
                                to-host to-port)
+                      ,(format #f "error_log ~a.error.log error;" from-host)
+                      ,(format #f "access_log ~a.access.log;" from-host)
                       ,@loc-conf-strings)))))
            (raw-content raw-content))))))
 
@@ -210,6 +212,8 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                 (uri "/")
                 (body `(,(format #f "proxy_pass http://~a:~a;"
                                  to-host to-port)
+                        ,(format #f "error_log ~a.error.log error;" from-host)
+                        ,(format #f "access_log ~a.access.log;" from-host)
                         ,@loc-conf-strings)))))
              (raw-content raw-content)
              (ssl-certificate fullchain-path)
@@ -238,6 +242,8 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
               (uri "/")
               (body `(,(format #f "root ~a;" to-dir)
                       "index index.html;"
+                      ,(format #f "error_log ~a.error.log error;" from-host)
+                      ,(format #f "access_log ~a.access.log;" from-host)
                       ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
                       ,@loc-conf-strings)))))
            (raw-content raw-content))))
@@ -282,6 +288,8 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                 (uri "/")
                 (body `(,(format #f "root ~a;" to-dir)
                         "index index.html;"
+                        ,(format #f "error_log ~a.error.log error;" from-host)
+                        ,(format #f "access_log ~a.access.log;" from-host)
                         ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
                         ,@loc-conf-strings)))))
              (raw-content raw-content)
