@@ -12,6 +12,8 @@
   #:use-module (guix utils)
   #:use-module ((guix licenses) #:prefix license:)
   #:use-module (gnu packages base)
+  #:use-module (gnu packages python-xyz)
+  #:use-module (gnu packages readline)
   #:use-module (gnu packages bash)
   #:use-module (gnu packages perl)
   #:use-module (gnu packages xorg)
@@ -62,8 +64,8 @@
       (license license:expat))))
 
 (define-public suc
-  (let ((revision "1")
-        (commit "c06e9ff43f7c5ca10e9bf9cd20c775c59ae62b8d"))
+  (let ((revision "2")
+        (commit "e8ae78c1f0f42244794c5e649991a5c683e18765"))
     (package
       (name "suc")
       (version (git-version "20230411" revision commit))
@@ -75,7 +77,7 @@
                (commit commit)))
          (file-name (git-file-name name version))
          (sha256
-          (base32 "1bicvvkkxb0nbih4ssnr862wwyrf93jdj078xwwpajn7plxjxadq"))))
+          (base32 "0azdw0yz1j7xn4z930ixzh7njjlwfp1hrkvpad8097rj7jznz34z"))))
       (build-system gnu-build-system)
       (arguments
        `(#:tests? #f                    ; no tests
@@ -85,12 +87,22 @@
              (lambda* (#:key inputs outputs #:allow-other-keys)
                (let* ((out (assoc-ref outputs "out"))
                       (bin (string-append out "/bin"))
-                      (bash (assoc-ref inputs "bash-minimal")))
+                      (bash (assoc-ref inputs "bash-minimal"))
+                      (coreutils (assoc-ref inputs "coreutils")))
                  (substitute* "suc_wrapper.c"
                    (("/usr/bin/suc.sh")
                     (string-append bin "/suc.sh"))
                    (("/bin/bash")
-                    (string-append bash "/bin/bash"))))))
+                    (string-append bash "/bin/bash")))
+                 (substitute* "suc.sh"
+                   (("/usr/bin/true")
+                    (string-append coreutils "/bin/true"))
+                   (("/usr/bin/echo")
+                    (string-append coreutils "/bin/echo"))
+                   (("/usr/bin/date")
+                    (string-append coreutils "/bin/date"))
+                   (("/usr/bin/id")
+                    (string-append coreutils "/bin/id"))))))
            (replace 'install            ; no install target
              (lambda* (#:key outputs #:allow-other-keys)
                (let* ((out (assoc-ref outputs "out"))
@@ -105,7 +117,7 @@
                  (chmod "suc" #o4755)
                  (install-file "suc" bin)))))))
       (inputs
-       (list bash-minimal))
+       (list bash-minimal python-pygments coreutils rlwrap))
         ;which perl))
         ;libx11 libxt))
       (synopsis "The Simple Unix Chat")
