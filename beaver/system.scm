@@ -77,7 +77,8 @@
         (service openssh-service-type
                       (openssh-configuration
          	      (permit-root-login 'prohibit-password)
-         	      (password-authentication? #f)
+         	      (password-authentication? #t)
+                      (x11-forwarding? #t)
          	      (authorized-keys
          	       `(("root" ,(plain-file "root.pub" ssh-public-key))))))
              (service dhcp-client-service-type))
