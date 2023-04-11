@@ -20,7 +20,9 @@
   #:use-module (gnu packages bash)
   #:use-module (gnu packages admin)
   #:use-module (gnu packages linux)
+  #:use-module (gnu packages check)
   #:use-module (gnu packages python)
+  #:use-module (gnu packages python-build)
   #:use-module (gnu packages python-web)
   #:use-module (gnu packages python-xyz)
   #:use-module (gnu packages python-science)
@@ -320,3 +322,21 @@
                      (pid-file pid-file)
                      (bind-to (format #f "~a:~a" ip port))))
            (operating-system-user-services os)))))
+
+(define-public python-dice
+  (package
+    (name "python-dice")
+    (version "3.1.2")
+    (source (origin
+              (method url-fetch)
+              (uri (pypi-uri "dice" version))
+              (sha256
+               (base32
+                "1x6lqlijdi65cg49dpplmiksn36v0a91c4bkhqqgc9vkzmy4gpz3"))))
+    (build-system python-build-system)
+    (propagated-inputs (list python-docopt python-pyparsing python-pytest))
+    (home-page "https://github.com/borntyping/python-dice")
+    (synopsis "A library for parsing and evaluating dice notation")
+    (description
+     "This package provides a library for parsing and evaluating dice notation")
+    (license license:expat)))
