@@ -117,9 +117,9 @@
                  (chmod "suc" #o4755)
                  (install-file "suc" bin)))))))
       (propagated-inputs
-       (list rlwrap))
+       (list rlwrap python-pygments))
       (inputs
-       (list bash-minimal python-pygments coreutils))
+       (list bash-minimal coreutils))
         ;which perl))
         ;libx11 libxt))
       (synopsis "The Simple Unix Chat")
