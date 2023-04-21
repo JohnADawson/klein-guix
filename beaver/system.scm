@@ -149,7 +149,7 @@ with the given the given key file names as SSH public keys."
      (append
       (filter (lambda (x) x)  ; Remove #f entries
               (map (lambda (group)
-                     (if (member group (operating-system-groups os))
+                     (if (member group (map user-group-name (operating-system-groups os)))
                          #f  ; will be removed and thus not added again
                          (user-group (name group))))
                    groups))
