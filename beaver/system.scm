@@ -132,7 +132,7 @@ to the os' services.
                   users)
          (operating-system-users os)))))
 
-(define* (ssh-user os user #:key (groups '()) #:rest pubkeyfiles)
+(define* (ssh-user os user #:key (groups '()) keys)
   "Return a copy of OS (an operating-system) edited in such a way that the given
 user exists on the system, with the optionally given supplementary groups, and
 with the given the given key file names as SSH public keys."
@@ -152,7 +152,7 @@ with the given the given key file names as SSH public keys."
                (format #f "ssh key ~a for user ~a" keyfile user)
                openssh-service-type
                `((,user ,(local-file keyfile)))))
-            pubkeyfiles)
+            keys)
        (operating-system-user-services os)))))
 
 (define* (http-reverse-proxy os #:key 
