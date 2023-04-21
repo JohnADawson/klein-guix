@@ -132,14 +132,17 @@ to the os' services.
                   users)
          (operating-system-users os)))))
 
-(define* (ssh-user os user #:rest pubkeyfiles)
-  "Return a copy of OS (an operating-system) edited in such a way that the given user exists on the system and the given key file names contain the associated public keys."
+(define* (ssh-user os user #:key (groups '()) #:rest pubkeyfiles)
+  "Return a copy of OS (an operating-system) edited in such a way that the given
+user exists on the system, with the optionally given supplementary groups, and
+with the given the given key file names as SSH public keys."
   (operating-system
     (inherit os)
     (users
      (cons (user-account
             (name user)
             (group "users")
+            (supplementary-groups groups)
             (home-directory (string-append "/home/" user)))
            (operating-system-users os)))
      (services
