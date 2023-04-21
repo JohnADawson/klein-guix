@@ -187,7 +187,7 @@ The core is basically a few lines of bash.")
            (operating-system-user-services os)))
      (setuid-programs
       (cons (setuid-program (program (file-append suc "/bin/suc"))
-;; Does not work: "RROR: In procedure getpw:
+;; Does not work: "ERROR: In procedure getpw:
 ;; In procedure getpw: entry not found"
 ;; Despite the user "suc" existing in /etc/passwd
 ;;                            (user "suc")
