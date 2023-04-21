@@ -145,6 +145,12 @@ with the given the given key file names as SSH public keys."
             (supplementary-groups groups)
             (home-directory (string-append "/home/" user)))
            (operating-system-users os)))
+    (groups
+     (append
+      (map (lambda (group)
+             (user-group (name group)))
+           groups)
+      (operating-system-groups os)))
      (services
       (append
        (map (lambda (keyfile)
