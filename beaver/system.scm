@@ -147,9 +147,12 @@ with the given the given key file names as SSH public keys."
            (operating-system-users os)))
     (groups
      (append
-      (map (lambda (group)
-             (user-group (name group)))
-           groups)
+      (filter (lambda (x) x)  ; Remove #f entries
+              (map (lambda (group)
+                     (if (member group (operating-system-groups os))
+                         #f  ; will be removed and thus not added again
+                         (user-group (name group))))
+                   groups))
       (operating-system-groups os)))
      (services
       (append
