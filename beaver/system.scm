@@ -86,7 +86,7 @@
      (bootloader
       (bootloader-configuration
        (bootloader grub-bootloader)
-       (target "/dev/sda")
+       (targets '("/dev/sda"))
        (keyboard-layout keyboard-layout)))
      (initrd-modules
       (append '("virtio_scsi") %base-initrd-modules))
