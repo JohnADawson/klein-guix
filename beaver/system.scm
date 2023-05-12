@@ -59,43 +59,51 @@
     ((_ x form) (form x))
     ((_ x form more ...) (-> (-> x form) more ...))))
 
-;; This operating system is the same, but with the necessary fluff needed to
-;; run it on an OVH VPS.
 (define (minimal-ovh ssh-public-key)
-  (operating-system
-     (locale "en_US.utf8")
-     (timezone "UTC")
-     (keyboard-layout (keyboard-layout "fr"))
-     (host-name "minimal-ovh")
-     (packages
-      (append
-       (list (specification->package "nss-certs"))
-       %base-packages))
-     (services
-      (append
-       (list
-        (service openssh-service-type
-                      (openssh-configuration
-         	      (permit-root-login 'prohibit-password)
-         	      (password-authentication? #f)
-                      (x11-forwarding? #t)
-         	      (authorized-keys
-         	       `(("root" ,(plain-file "root.pub" ssh-public-key))))))
-             (service dhcp-client-service-type))
-       %base-services))
-     (bootloader
-      (bootloader-configuration
-       (bootloader grub-bootloader)
-       (targets '("/dev/sda"))
-       (keyboard-layout keyboard-layout)))
-     (initrd-modules
-      (append '("virtio_scsi") %base-initrd-modules))
-     (file-systems
-      (cons* (file-system
-               (mount-point "/")
-               (device "/dev/sda2")
-               (type "ext4"))
-             %base-file-systems))))
+  "This operating system does nothing, but contains all the necessary
+boilerplate to be run on an OVH VPS, and have other services added to it.
+SSH-PUBLIC-KEY can be a string (of the form, e.g. ssh-rsa AAAAB3...fPShQ==
+toto) or a file-like object."
+  (let ((ssh-public-key-file
+         (if (string? ssh-public-key)
+             ;; This is ugly as heck, but I need to maintain backwards
+             ;; compatibility with the first version which expected a string
+             (plain-file "root.pub" ssh-public-key)
+             ssh-public-key)))
+    (operating-system
+      (locale "en_US.utf8")
+      (timezone "UTC")
+      (keyboard-layout (keyboard-layout "fr"))
+      (host-name "minimal-ovh")
+      (packages
+       (append
+        (list (specification->package "nss-certs"))
+        %base-packages))
+      (services
+       (append
+        (list
+         (service openssh-service-type
+                  (openssh-configuration
+         	   (permit-root-login 'prohibit-password)
+         	   (password-authentication? #f)
+                   (x11-forwarding? #t)
+         	   (authorized-keys
+         	    `(("root" ,ssh-public-key-file)))))
+         (service dhcp-client-service-type))
+        %base-services))
+      (bootloader
+       (bootloader-configuration
+        (bootloader grub-bootloader)
+        (targets '("/dev/sda"))
+        (keyboard-layout keyboard-layout)))
+      (initrd-modules
+       (append '("virtio_scsi") %base-initrd-modules))
+      (file-systems
+       (cons* (file-system
+                (mount-point "/")
+                (device "/dev/sda2")
+                (type "ext4"))
+              %base-file-systems)))))
 
 (define (add-services os . services)
   "Add the given services to the given os"
