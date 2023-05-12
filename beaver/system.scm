@@ -143,7 +143,7 @@ to the os' services.
 (define* (ssh-user os user #:key (groups '()) keys)
   "Return a copy of OS (an operating-system) edited in such a way that the given
 user exists on the system, with the optionally given supplementary groups, and
-with the given the given key file names as SSH public keys."
+with the given key file names or file-like objects as SSH public keys."
   (operating-system
     (inherit os)
     (users
@@ -168,7 +168,9 @@ with the given the given key file names as SSH public keys."
               (simple-service
                (format #f "ssh key ~a for user ~a" keyfile user)
                openssh-service-type
-               `((,user ,(local-file keyfile)))))
+               `((,user ,(if (string? keyfile)
+                             (local-file keyfile)
+                             keyfile)))))
             keys)
        (operating-system-user-services os)))))
 
