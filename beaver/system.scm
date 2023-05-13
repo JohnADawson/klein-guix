@@ -59,51 +59,67 @@
     ((_ x form) (form x))
     ((_ x form more ...) (-> (-> x form) more ...))))
 
-(define (minimal-ovh ssh-public-key)
+(define (openssh-root-key os pubkeyfile)
+  "Return a copy of OS (an operating-system) modified in such a way that an
+openssh server is started, allowing root login with the given public key (in a
+file-like object)."
+  (add-services
+   os
+   (service openssh-service-type
+            (openssh-configuration
+             (permit-root-login 'prohibit-password)
+             (password-authentication? #f)
+             (x11-forwarding? #t)
+             (authorized-keys
+              `(("root" ,pubkeyfile)))))))
+
+(define* (minimal-ovh #:optional ssh-public-key)
   "This operating system does nothing, but contains all the necessary
 boilerplate to be run on an OVH VPS, and have other services added to it.
 SSH-PUBLIC-KEY can be a string (of the form, e.g. ssh-rsa AAAAB3...fPShQ==
-toto) or a file-like object."
-  (let ((ssh-public-key-file
-         (if (string? ssh-public-key)
-             ;; This is ugly as heck, but I need to maintain backwards
-             ;; compatibility with the first version which expected a string
-             (plain-file "root.pub" ssh-public-key)
-             ssh-public-key)))
-    (operating-system
-      (locale "en_US.utf8")
-      (timezone "UTC")
-      (keyboard-layout (keyboard-layout "fr"))
-      (host-name "minimal-ovh")
-      (packages
-       (append
-        (list (specification->package "nss-certs"))
-        %base-packages))
-      (services
-       (append
-        (list
-         (service openssh-service-type
-                  (openssh-configuration
-         	   (permit-root-login 'prohibit-password)
-         	   (password-authentication? #f)
-                   (x11-forwarding? #t)
-         	   (authorized-keys
-         	    `(("root" ,ssh-public-key-file)))))
-         (service dhcp-client-service-type))
-        %base-services))
-      (bootloader
-       (bootloader-configuration
-        (bootloader grub-bootloader)
-        (targets '("/dev/sda"))
-        (keyboard-layout keyboard-layout)))
-      (initrd-modules
-       (append '("virtio_scsi") %base-initrd-modules))
-      (file-systems
-       (cons* (file-system
-                (mount-point "/")
-                (device "/dev/sda2")
-                (type "ext4"))
-              %base-file-systems)))))
+toto) or a file-like object.
+
+Note that if SSH-PUBLIC-KEY is omitted, no ssh server will be started,
+and you need to add one with e.g. OPENSSH-ROOT-KEY, or SSH-USER, if you want
+to be able to connect to your VPS."
+  (let ((add-ssh
+         (cond
+          ((equal? ssh-public-key #f)  ;; No ssh yet
+           (lambda (x) x))
+          ((string? ssh-public-key)
+           (lambda (os) (openssh-root-key os (plain-file
+                                              "root.pub"
+                                              ssh-public-key))))
+          (else  ;; Assume file-like object
+           (lambda (os) (openssh-root-key os ssh-public-key))))))
+    (->
+     (operating-system
+       (locale "en_US.utf8")
+       (timezone "UTC")
+       (keyboard-layout (keyboard-layout "fr"))
+       (host-name "minimal-ovh")
+       (packages
+        (append
+         (list (specification->package "nss-certs"))
+         %base-packages))
+       (services
+        (cons
+         (service dhcp-client-service-type)
+         %base-services))
+       (bootloader
+        (bootloader-configuration
+         (bootloader grub-bootloader)
+         (targets '("/dev/sda"))
+         (keyboard-layout keyboard-layout)))
+       (initrd-modules
+        (append '("virtio_scsi") %base-initrd-modules))
+       (file-systems
+        (cons (file-system
+                 (mount-point "/")
+                 (device "/dev/sda2")
+                 (type "ext4"))
+               %base-file-systems)))
+     (add-ssh))))
 
 (define (add-services os . services)
   "Add the given services to the given os"
