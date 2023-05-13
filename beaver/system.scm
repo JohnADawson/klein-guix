@@ -351,8 +351,8 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
   "Return a copy of OS (an operating-system) edited in such a way that a mumble server is running."
   (add-services
    os
-   (service murmur-service-type
-            (murmur-configuration
+   (service mumble-server-service-type
+            (mumble-server-configuration
              (welcome-text welcome)
              (port port)
              (server-password password)
