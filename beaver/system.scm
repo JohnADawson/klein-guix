@@ -73,26 +73,28 @@ file-like object)."
              (authorized-keys
               `(("root" ,pubkeyfile)))))))
 
-(define* (minimal-ovh #:optional ssh-public-key)
-  "This operating system does nothing, but contains all the necessary
-boilerplate to be run on an OVH VPS, and have other services added to it.
-SSH-PUBLIC-KEY can be a string (of the form, e.g. ssh-rsa AAAAB3...fPShQ==
-toto) or a file-like object.
-
-Note that if SSH-PUBLIC-KEY is omitted, no ssh server will be started,
-and you need to add one with e.g. OPENSSH-ROOT-KEY, or SSH-USER, if you want
-to be able to connect to your VPS."
-  (let ((add-ssh
-         (cond
-          ((equal? ssh-public-key #f)  ;; No ssh yet
-           (lambda (x) x))
-          ((string? ssh-public-key)
-           (lambda (os) (openssh-root-key os (plain-file
-                                              "root.pub"
-                                              ssh-public-key))))
-          (else  ;; Assume file-like object
-           (lambda (os) (openssh-root-key os ssh-public-key))))))
-    (->
+(define minimal-ovh
+  ;; This function of one argument returns an operating system that does
+  ;; nothing, but contains all the necessary boilerplate to be run on an OVH
+  ;; VPS and have other services added to it.
+  ;;
+  ;;Its only argument SSH-PUBLIC-KEY can be a string (of the form,
+  ;;e.g. ssh-rsa AAAAB3...fPShQ== toto) or a file-like object.
+  ;;
+  ;; Note that when called with no argument, no ssh server will be started by
+  ;; the returned operating-system and you need to add one by chaining the
+  ;; call to MINIMAL-OVH with e.g. OPENSSH-ROOT-KEY or SSH-USER, if you want
+  ;; to be able to connect to your VPS.
+  (match-lambda*
+    (((? string? ssh-public-key))
+     (->
+      (minimal-ovh)  ;; Recursive call with no args
+      (openssh-root-key (plain-file "root.pub" ssh-public-key))))
+    ((ssh-public-key)  ;; Assume file-like object
+     (->
+      (minimal-ovh)  ;; Recursive call with no args
+      (openssh-root-key ssh-public-key)))
+    (() ;; No args, return the base OS with no ssh server
      (operating-system
        (locale "en_US.utf8")
        (timezone "UTC")
@@ -118,8 +120,7 @@ to be able to connect to your VPS."
                  (mount-point "/")
                  (device "/dev/sda2")
                  (type "ext4"))
-               %base-file-systems)))
-     (add-ssh))))
+               %base-file-systems))))))
 
 (define (add-services os . services)
   "Add the given services to the given os"
