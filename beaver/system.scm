@@ -145,15 +145,20 @@ to the os' services.
      (append packages (operating-system-packages os)))))
 
 (define* (users os #:rest users)
-  "Return a copy of OS (an operating-system) edited in such a way that the given users exist on the system."
+  "Return a copy of OS (an operating-system) edited in such a way that the given
+users exist on the system.
+
+Users can be given as usernames (strings), or user-accounts records."
   (operating-system
     (inherit os)
     (users
-     (append (map (lambda (username)
-                    (user-account
-                     (name username)
-                     (group "users")
-                     (home-directory (string-append "/home/" username))))
+     (append (map (match-lambda
+                    ((? string? username)
+                     (user-account
+                      (name username)
+                      (group "users")
+                      (home-directory (string-append "/home/" username))))
+                    (account account));; assume user-account record
                   users)
          (operating-system-users os)))))
 
