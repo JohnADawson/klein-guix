@@ -158,7 +158,7 @@ Users can be given as usernames (strings), or user-accounts records."
                       (name username)
                       (group "users")
                       (home-directory (string-append "/home/" username))))
-                    (account account));; assume user-account record
+                    ((? user-account? account) account))
                   users)
          (operating-system-users os)))))
 
