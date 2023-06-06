@@ -31,6 +31,8 @@
             mumble
             users
             ssh-user
+            nobody-like-user
+            groups
             ->
             ))
 
@@ -174,6 +176,18 @@ to the system, even if the other fields of the user-account record differ."
                           account)))
                    users))
       (operating-system-users os)))))
+
+(define* (nobody-like-user os username)
+  "Return a copy of OS (an operating-system) edited in such a way that a user
+named username exists on the system.
+
+This user owns very little on the system, and as such is suitable for owning processes
+which shall not be able to impact the system."
+  (users os (user-account
+             (name username)
+             (group "nogroup")
+             (home-directory "/var/empty")
+             (shell (file-append shadow "/sbin/nologin")))))
 
 (define* (groups os #:rest groups)
    "Return a copy of OS (an operating-system) edited in such a way that the given
