@@ -53,8 +53,9 @@
 
 ;; From https://gist.github.com/emanon-was/ed12f6023e2d6328334a
 (define-syntax ->
-  (syntax-rules ()
+  (syntax-rules (@)
     ((_ x) x)
+    ((_ x (form @ more ...)) (apply form x more ...)) ; list to args, @ chosen for similarity with ,@ in quasiquoted exprs
     ((_ x (form more ...)) (form x more ...))
     ((_ x form) (form x))
     ((_ x form more ...) (-> (-> x form) more ...))))
@@ -148,53 +149,84 @@ to the os' services.
   "Return a copy of OS (an operating-system) edited in such a way that the given
 users exist on the system.
 
-Users can be given as usernames (strings), or user-accounts records."
+Users can be given as usernames (strings), or user-accounts records.
+
+If a user with the same name as provided already exist, no modification is made
+to the system, even if the other fields of the user-account record differ."
   (operating-system
     (inherit os)
     (users
-     (append (map (match-lambda
-                    ((? string? username)
-                     (user-account
-                      (name username)
-                      (group "users")
-                      (home-directory (string-append "/home/" username))))
-                    ((? user-account? account) account))
-                  users)
-         (operating-system-users os)))))
+     (append
+      (filter (lambda (x) x)  ; Remove #f entries
+              (map (match-lambda
+                     ((? string? username)
+                      (if (member username
+                                  (map user-account-name (operating-system-users os)))
+                          #f
+                          (user-account
+                           (name username)
+                           (group "users")
+                           (home-directory (string-append "/home/" username)))))
+                     ((? user-account? account)
+                      (if (member (user-account-name account)
+                                  (map user-account-name (operating-system-users os)))
+                          #f
+                          account)))
+                   users))
+      (operating-system-users os)))))
 
+(define* (groups os #:rest groups)
+   "Return a copy of OS (an operating-system) edited in such a way that the given
+groups exist on the system.
+
+Groups can be given as groupnames (strings), or user-group records.
+
+If a group with the same name as provided already exist, no modification is made
+to the system, even if the other fields of the user-group record differ."
+  (operating-system
+    (inherit os)
+    (groups
+     (append
+      (filter (lambda (x) x)  ; Remove #f entries
+              (map (match-lambda
+                     ((? string? groupname)
+                      (if (member groupname
+                                  (map user-group-name (operating-system-groups os)))
+                          #f
+                          (user-group (name groupname))))
+                     ((? user-group? group)
+                      (if (member (user-group-name group)
+                                  (map user-group-name (operating-system-groups os)))
+                          #f
+                          group)))
+                   groups))
+      (operating-system-groups os)))))
+
+(define os/groups groups)
+;; Needed below because the keyword argument to ssh-user shadows the function
 (define* (ssh-user os user #:key (groups '()) keys)
   "Return a copy of OS (an operating-system) edited in such a way that the given
 user exists on the system, with the optionally given supplementary groups, and
 with the given key file names or file-like objects as SSH public keys."
-  (operating-system
-    (inherit os)
-    (users
-     (cons (user-account
-            (name user)
-            (group "users")
-            (supplementary-groups groups)
-            (home-directory (string-append "/home/" user)))
-           (operating-system-users os)))
-    (groups
-     (append
-      (filter (lambda (x) x)  ; Remove #f entries
-              (map (lambda (group)
-                     (if (member group (map user-group-name (operating-system-groups os)))
-                         #f  ; will be removed and thus not added again
-                         (user-group (name group))))
-                   groups))
-      (operating-system-groups os)))
-     (services
-      (append
-       (map (lambda (keyfile)
-              (simple-service
-               (format #f "ssh key ~a for user ~a" keyfile user)
-               openssh-service-type
-               `((,user ,(if (string? keyfile)
-                             (local-file keyfile)
-                             keyfile)))))
-            keys)
-       (operating-system-user-services os)))))
+  (-> os
+      (users
+       (user-account
+        (name user)
+        (group "users")
+        (supplementary-groups (map (match-lambda
+                                     ((? string? groupname) groupname)
+                                     ((? user-group? group) (user-group-name group)))
+                                   groups))
+        (home-directory (string-append "/home/" user))))
+      (os/groups @ groups)
+      (add-services @ (map (lambda (keyfile)
+                             (simple-service
+                              (format #f "ssh key ~a for user ~a" keyfile user)
+                              openssh-service-type
+                              `((,user ,(if (string? keyfile)
+                                            (local-file keyfile)
+                                            keyfile)))))
+                           keys))))
 
 (define* (http-reverse-proxy os #:key 
                              (from-host "localhost")
