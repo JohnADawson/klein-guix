@@ -17,6 +17,7 @@
   #:use-module (gnu system file-systems)
   #:use-module (gnu system shadow)
   #:use-module (gnu packages tls)
+  #:use-module (gnu packages admin)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
   #:use-module (srfi srfi-9 gnu)
@@ -182,12 +183,17 @@ to the system, even if the other fields of the user-account record differ."
 named username exists on the system.
 
 This user owns very little on the system, and as such is suitable for owning processes
-which shall not be able to impact the system."
-  (users os (user-account
-             (name username)
-             (group "nogroup")
-             (home-directory "/var/empty")
-             (shell (file-append shadow "/sbin/nologin")))))
+which shall not be able to impact the system.
+
+If a user of same name already exist on the system, nothing is done."
+  (if (member username
+              (map user-account-name (operating-system-users os)))
+      os
+      (users os (user-account
+                 (name username)
+                 (group "nogroup")
+                 (home-directory "/var/empty")
+                 (shell (file-append shadow "/sbin/nologin"))))))
 
 (define* (groups os #:rest groups)
    "Return a copy of OS (an operating-system) edited in such a way that the given
