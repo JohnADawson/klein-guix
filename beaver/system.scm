@@ -31,9 +31,11 @@
             https-static-content
             mumble
             users
-            ssh-user
-            nobody-like-user
             groups
+            activation
+            os/mkdir-p
+            nobody-like-user
+            ssh-user
             ->
             ))
 
@@ -222,6 +224,33 @@ to the system, even if the other fields of the user-group record differ."
                    groups))
       (operating-system-groups os)))))
 
+(define (activation os name gexp)
+  "Return a copy of OS (an operating-system) in which GEXP
+is run at activation time."
+  (add-services
+   os
+   (simple-service name activation-service-type gexp)))
+
+(define* (os/mkdir-p os path #:key mode (owner -1) (group -1))
+  "Return a copy of OS in which there is a directory at PATH, optionally chmoded
+to MODE and/or chowned to OWNER."
+  (activation
+   os
+   (format #f "mkdir -p ~a" path)
+   (with-imported-modules '((guix build utils))
+     #~(begin
+         (use-modules (guix build utils))
+         (mkdir-p #$path)
+         (when #$mode
+           (chmod #$path #$mode))
+         (chown #$path
+                (if (string? #$owner)
+                    (vector-ref (getpw #$owner) 2)
+                    #$owner)  ;; Assume numeric uid
+                (if (string? #$group)
+                    (vector-ref (getgr #$group) 2)
+                    #$group))))))
+
 (define os/groups groups)
 ;; Needed below because the keyword argument to ssh-user shadows the function
 (define* (ssh-user os user #:key (groups '()) keys)
@@ -324,33 +353,28 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                               (raw-content '())
                               (loc-conf-strings '()))
   "Return a copy of OS (an operating-system) edited in such a way that nginx is serving static content from TO-DIR on FROM-HOST:FROM-PORT."
-  (add-services
+  (->
    os
-   (simple-service
-    (format #f "http-static-content-~a:~a->~a"
-            from-host from-port to-dir)
-    nginx-service-type
-    (list (nginx-server-configuration
-           (listen `(,(format #f "~a" from-port)))
-           (server-name `(,from-host))
-           (locations
-            (list
-             (nginx-location-configuration
-              (uri "/")
-              (body `(,(format #f "root ~a;" to-dir)
-                      "index index.html;"
-                      ,(format #f "error_log ~a.error.log error;" from-host)
-                      ,(format #f "access_log ~a.access.log;" from-host)
-                      ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
-                      ,@loc-conf-strings)))))
-           (raw-content raw-content))))
-   (simple-service
-    (format #f "mkdir-p:~a" to-dir)
-    activation-service-type
-    (with-imported-modules '((guix build utils))
-      #~(begin
-          (use-modules (guix build utils))
-          (mkdir-p #$to-dir))))))
+   (add-services
+    (simple-service
+     (format #f "http-static-content-~a:~a->~a"
+             from-host from-port to-dir)
+     nginx-service-type
+     (list (nginx-server-configuration
+            (listen `(,(format #f "~a" from-port)))
+            (server-name `(,from-host))
+            (locations
+             (list
+              (nginx-location-configuration
+               (uri "/")
+               (body `(,(format #f "root ~a;" to-dir)
+                       "index index.html;"
+                       ,(format #f "error_log ~a.error.log error;" from-host)
+                       ,(format #f "access_log ~a.access.log;" from-host)
+                       ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
+                       ,@loc-conf-strings)))))
+            (raw-content raw-content)))))
+   (os/mkdir-p to-dir #:mode #o550 #:owner "nginx" #:group "nginx")))
 
 (define* (https-static-content os #:key
                               from-host
@@ -370,35 +394,30 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
         (privkey-path
          (or privkey-path
              (string-append "/etc/ssl/private" from-host "/privkey.pem"))))
-    (add-services
+    (->
      os
-     (simple-service
-      (format #f "https-static-content:~a:~a->~a"
-              from-host from-port to-dir)
-      nginx-service-type
-      (list (nginx-server-configuration
-             (listen `(,(format #f "~a ssl" from-port)))
-             (server-name `(,from-host))
-             (locations
-              (list
-               (nginx-location-configuration
-                (uri "/")
-                (body `(,(format #f "root ~a;" to-dir)
-                        "index index.html;"
-                        ,(format #f "error_log ~a.error.log error;" from-host)
-                        ,(format #f "access_log ~a.access.log;" from-host)
-                        ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
-                        ,@loc-conf-strings)))))
-             (raw-content raw-content)
-             (ssl-certificate fullchain-path)
-             (ssl-certificate-key privkey-path))))
-     (simple-service
-      (format #f "mkdir-p:~a" to-dir)
-      activation-service-type
-      (with-imported-modules '((guix build utils))
-        #~(begin
-            (use-modules (guix build utils))
-            (mkdir-p #$to-dir)))))))
+     (add-services
+      (simple-service
+       (format #f "https-static-content:~a:~a->~a"
+               from-host from-port to-dir)
+       nginx-service-type
+       (list (nginx-server-configuration
+              (listen `(,(format #f "~a ssl" from-port)))
+              (server-name `(,from-host))
+              (locations
+               (list
+                (nginx-location-configuration
+                 (uri "/")
+                 (body `(,(format #f "root ~a;" to-dir)
+                         "index index.html;"
+                         ,(format #f "error_log ~a.error.log error;" from-host)
+                         ,(format #f "access_log ~a.access.log;" from-host)
+                         ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
+                         ,@loc-conf-strings)))))
+              (raw-content raw-content)
+              (ssl-certificate fullchain-path)
+              (ssl-certificate-key privkey-path)))))
+     (os/mkdir-p to-dir #:mode #o550 #:owner "nginx" #:group "nginx"))))
 
 (define* (mumble os #:key
                  (welcome "Mumble Mumble")
