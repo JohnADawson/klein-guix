@@ -34,6 +34,7 @@
             groups
             activation
             os/mkdir-p
+            ensure-file-existence
             nobody-like-user
             ssh-user
             ->
@@ -232,8 +233,8 @@ is run at activation time."
    (simple-service name activation-service-type gexp)))
 
 (define* (os/mkdir-p os path #:key mode (owner -1) (group -1))
-  "Return a copy of OS in which there is a directory at PATH, optionally chmoded
-to MODE and/or chowned to OWNER."
+  "Return a copy of OS (an operating system) in which there is a directory at
+PATH, optionally chmoded to MODE and/or chowned to OWNER."
   (activation
    os
    (format #f "mkdir -p ~a" path)
@@ -249,7 +250,32 @@ to MODE and/or chowned to OWNER."
                     #$owner)  ;; Assume numeric uid
                 (if (string? #$group)
                     (vector-ref (getgr #$group) 2)
-                    #$group))))))
+                    #$group))))))  ;; Assume numeric gid
+
+(define* (ensure-file-existence os path #:key mode (owner -1) (group -1))
+  "Return a copy os OS (an operating system) in which there is a file at PATH,
+optionally chmoded to MODE and/or chowned to OWNER.
+
+If the file already exists, its contents are left untouched, but it is chowned
+and chmoded."
+  (activation
+   os
+   (format #f "ensure the existence of ~a" path)
+   (with-imported-modules '((guix build utils))
+     #~(begin
+         (use-modules (guix build utils))
+         (unless (stat #$path #f)
+           (mkdir-p (dirname #$path))
+           (mknod #$path 'regular (if #$mode #$mode #o640) 0))
+         (when #$mode
+           (chmod #$path #$mode))
+         (chown #$path
+                (if (string? #$owner)
+                    (vector-ref (getpw #$owner) 2)
+                    #$owner)  ;; Assume numeric uid
+                (if (string? #$group)
+                    (vector-ref (getgr #$group) 2)
+                    #$group)))))) ;; Assume numeric gid
 
 (define os/groups groups)
 ;; Needed below because the keyword argument to ssh-user shadows the function
