@@ -55,21 +55,21 @@
                 ;; This other form, (.foo os something bar baz...) takes
                 ;; multiple forms as arguments, which are reproduced as is to
                 ;; construct the foo-configuration
-                [(dot-foo os forms...)
+                [(dot-foo os forms (... ...))
                  ((lambda (x)  ;; Wrapping in a lambda for the same reasons as above
                     (operating-system
                       (inherit x)
                       (services
                        (cons
                         (service foo-service-type
-                                 (foo-configuration forms...))
+                                 (foo-configuration forms (... ...)))
                         (operating-system-user-services x)))))
                   os)]))
             ;; The second one is +foo. It extends a service, reproducing the
             ;; given forms as arguments to the simple-service procedure
             (define-syntax plus-foo
               (syntax-rules ()
-                [(plus-foo os forms...)
+                [(plus-foo os forms (... ...))
                  ((lambda (x)
                     (operating-system
                       (inherit x)
@@ -77,7 +77,7 @@
                        (cons
                         (simple-service (format  #f "A ~a extension" (*->string #'foo))
                                         foo-service-type
-                                        forms...)
+                                        forms (... ...))
                         (operating-system-user-services x)))))
                   os)]))
             ;; Don't forget to make .foo and +foo visible
