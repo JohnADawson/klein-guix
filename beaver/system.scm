@@ -501,6 +501,7 @@ it, members of group READERS will be able to read from it."
              (format #f "suc_~a" writers))])
     (->
      os
+     (packages suc)    ;; Install suc for all users
      (groups writers)  ;; Ensure the writers and readers group exist
      (groups readers)  ;; Do it in two calls to ensure the deduplication mechanism applies
      (nobody-like-user writers)  ;; Ensure a user named like the writers group exists
