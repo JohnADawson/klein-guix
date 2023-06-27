@@ -1,5 +1,6 @@
 (define-module (beaver functional-services)
-   #:use-module (gnu system))
+   #:use-module (gnu system)
+   #:export (*-append))
 
 (define (syntax->string s)
   "Shorthand to convert a piece of syntax to a string"

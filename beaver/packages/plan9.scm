@@ -83,7 +83,9 @@
        `(#:tests? #f                    ; no tests
          #:phases
          (modify-phases %standard-phases
-           (replace 'configure          ; no configure script but taking this opportunity to replace the hard coded path to suc.sh
+           (replace 'configure          ; no configure script but taking this
+                                        ; opportunity to replace the hard
+                                        ; coded path to suc.sh
              (lambda* (#:key inputs outputs #:allow-other-keys)
                (let* ((out (assoc-ref outputs "out"))
                       (bin (string-append out "/bin"))
@@ -112,9 +114,9 @@
                  ;; but this is the spirit of upstream's makefile target "install"
                  (chmod "suc.sh" #o644)
                  (install-file "suc.sh" bin)
-                 (chmod "usuc" #o755)
+                 (chmod "usuc" #o754)
                  (install-file "usuc" bin)
-                 (chmod "suc" #o4755)
+                 (chmod "suc" #o4754)
                  (install-file "suc" bin)))))))
       (propagated-inputs
        (list rlwrap python-pygments))
@@ -129,68 +131,3 @@
 
 The core is basically a few lines of bash.")
       (license license:expat))))
-
-(define-record-type* <suc-configuration>
-  suc-configuration make-suc-configuration
-  suc-configuation?
-  (user          suc-configuration-user
-                 (default "suc"))         ;string
-  (group         suc-configuration-group         ;string
-                 (default "suc"))
-  (chat-dir      suc-configuration-chat-dir   ; path
-                 (default "/var/lib/suc/")))
-
-(define suc-activation
-  (match-lambda
-   (($ <suc-configuration> user group chat-dir)
-    (with-imported-modules '((guix build utils))
-      #~(begin
-          (use-modules (guix build utils))
-          (mkdir-p #$chat-dir)
-          (chown #$chat-dir (passwd:uid (getpwnam #$user)) (group:gid (getgrnam #$group))))))))
-
-(define suc-account
-  (match-lambda
-   (($ <suc-configuration> user group chat-dir)
-    (list
-     (user-group
-      (name group))
-     (user-account
-      (name user)
-      (group group))))))
-
-(define suc-service-type
-  (service-type (name 'suc)
-                (extensions
-                 (list
-                  (service-extension account-service-type
-                                     suc-account)
-                  (service-extension activation-service-type
-                                     suc-activation)
-                  (service-extension profile-service-type
-                                     (const (list suc)))))
-                (default-value (suc-configuration))
-                (description "Create user, group, dirs, and setuid binaries needed by suc")))
-
-(define* (sucf os #:key
-              (user "suc")
-              (group "suc")
-              (chat-dir "/var/lib/suc/"))
-  (operating-system
-    (inherit os)
-    (services
-     (cons (service suc-service-type
-                    (suc-configuration
-                     (user user)
-                     (group group)
-                     (chat-dir chat-dir)))
-           (operating-system-user-services os)))
-     (setuid-programs
-      (cons (setuid-program (program (file-append suc "/bin/suc"))
-;; Does not work: "ERROR: In procedure getpw:
-;; In procedure getpw: entry not found"
-;; Despite the user "suc" existing in /etc/passwd
-;;                            (user "suc")
-                            )
-            (operating-system-setuid-programs os)))
-))

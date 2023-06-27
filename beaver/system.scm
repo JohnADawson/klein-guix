@@ -16,6 +16,7 @@
   #:use-module (gnu bootloader grub)
   #:use-module (gnu system file-systems)
   #:use-module (gnu system shadow)
+  #:use-module (gnu system setuid)
   #:use-module (gnu packages tls)
   #:use-module (gnu packages admin)
   #:use-module (srfi srfi-1)
@@ -23,6 +24,7 @@
   #:use-module (srfi srfi-9 gnu)
   #:use-module (ice-9 match)
   #:use-module (beaver functional-services)
+  #:use-module (beaver packages plan9)
   #:export (minimal-container
             minimal-ovh
             openssh-root-key
@@ -38,6 +40,10 @@
             os/file
             nobody-like-user
             ssh-user
+            os/setuid
+            suc-private-channel
+            suc-public-channel
+            suc-dropbox-channel
             ->
             ))
 
@@ -232,7 +238,6 @@ PATH, optionally chmoded to MODE and/or chowned to OWNER."
                     (vector-ref (getgr #$group) 2)
                     #$group))))))  ;; Assume numeric gid
 
-
 (define* (os/file os path #:key mode (owner -1) (group -1))
   "Return a copy os OS (an operating system) in which there is a file at PATH,
 optionally chmoded to MODE and/or chowned to OWNER.
@@ -421,3 +426,89 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
    (server-password password)
    (ssl-cert fullchain-path)
    (ssl-key privkey-path)))
+
+(define %setuid-nb 0)
+;; Dirty hack to have os/setuid register a different symbol for each setuid service it adds
+
+(define* (os/setuid os program #:key (mode #o555) (owner 0) (group 0)
+                    (setuid? #t) (setgid? #f) (target #f))
+  "Return a copy os OS (an operating system) in which the given PROGRAM is
+copied to %SETUID-DIRECTORY owned by OWNER:GROUP, with base mode MODE and has
+its setuid (and optionally its setgid) bit set."
+  ;; FIXME The whole setuid machinery is duplicated here, because of this bug
+  ;; https://issues.guix.gnu.org/63904
+  ;; which should be solved once this
+  ;; https://issues.guix.gnu.org/62726
+  ;; is merged, at which point we may fall back to +setuid-program
+  ;; with the caveat that the target keyword argument of this function
+  ;; is not available in upstream's setuid machinery yet.
+  (let ([provides (*-append "setuid-program-" (format #f "~a" %setuid-nb))])
+    (set! %setuid-nb (+ 1 %setuid-nb))
+    ;(format #t "program is ~a, target is ~a, setuid nb is now ~a, provides is ~a~%" program target %setuid-nb provides)
+    (+shepherd-root
+     os
+     (with-imported-modules (source-module-closure
+                             '((guix build utils)))
+       (list (shepherd-service
+              (documentation (format #f "setuid ~a" %setuid-nb))
+              (provision `(,provides))
+              (requirement '(file-systems))
+              (one-shot? #t)
+              (modules '((guix build utils)))
+              (start #~(lambda ()
+                         (let ([target (string-append "/run/setuid-programs"
+                                                      "/" (if #$target #$target (basename #$program)))]
+                               [mode (+ #$mode
+                                         (if #$setuid? #o4000 0)
+                                       (if #$setgid? #o2000 0))]
+                               [owner (if (string? #$owner)
+                                          (vector-ref (getpw #$owner) 2)
+                                          #$owner)] ;; Assume numeric uid
+                               [group (if (string? #$group)
+                                          (vector-ref (getgr #$group) 2)
+                                          #$group)]) ;; Assume numeric gid
+                           (copy-file #$program target)
+                           (chown target owner group)
+                           (chmod target mode))))))))))
+
+
+  (define* (suc-private-channel os group name)
+    "Return a copy of OS (an operating-system) edited in such a way that a private
+suc channel named NAME exists: only the members of GROUP will be able to read
+or write to it."
+    (suc-channel os group group name))
+
+  (define* (suc-dropbox-channel os group name)
+    "Return a copy of OS (an operating-system) edited in such a way that a dropbox
+suc channel named NAME exists: only members of GROUP will be able to read from
+it, but any member of the suc group will be able to write to it (typically to
+request access)."
+    (suc-channel os "suc" group name))
+
+  (define* (suc-public-channel os name)
+    "Return a copy of OS (an operating-system) edited in such a way that a public
+suc channel named NAME exists. Any member of the suc group will be able to
+read and write to it."
+    (suc-channel os "suc" "suc" name))
+
+  (define* (suc-channel os writers readers name)
+    "Return a copy of OS (an operating-system) edited in such a way that a suc
+channel named NAME exists. Members of group WRITERS will be able to write to
+it, members of group READERS will be able to read from it."
+  (let ([suc-exe-target-name
+         (if (string= writers "suc")
+             "suc"
+             (format #f "suc_~a" writers))])
+    (->
+     os
+     (groups writers)  ;; Ensure the writers and readers group exist
+     (groups readers)  ;; Do it in two calls to ensure the deduplication mechanism applies
+     (nobody-like-user writers)  ;; Ensure a user named like the writers group exists
+     ;; Create (if need be), chown, and chmod the channel file
+     (os/file (format #f "/var/lib/suc/~a" name) #:mode #o640 #:owner writers #:group readers)
+     ;; Ensure the setuid suc binary exists
+     (os/setuid (file-append suc "/bin/suc")
+                #:target suc-exe-target-name
+                #:mode #o554
+                #:owner writers
+                #:group writers))))
