@@ -22,8 +22,10 @@
   #:use-module (srfi srfi-9)
   #:use-module (srfi srfi-9 gnu)
   #:use-module (ice-9 match)
+  #:use-module (beaver functional-services)
   #:export (minimal-container
             minimal-ovh
+            openssh-root-key
             packages
             http-reverse-proxy
             https-reverse-proxy
@@ -32,9 +34,8 @@
             mumble
             users
             groups
-            activation
             os/mkdir-p
-            ensure-file-existence
+            os/file
             nobody-like-user
             ssh-user
             ->
@@ -70,15 +71,13 @@
   "Return a copy of OS (an operating-system) modified in such a way that an
 openssh server is started, allowing root login with the given public key (in a
 file-like object)."
-  (add-services
+  (.openssh
    os
-   (service openssh-service-type
-            (openssh-configuration
-             (permit-root-login 'prohibit-password)
-             (password-authentication? #f)
-             (x11-forwarding? #t)
-             (authorized-keys
-              `(("root" ,pubkeyfile)))))))
+   (permit-root-login 'prohibit-password)
+   (password-authentication? #f)
+   (x11-forwarding? #t)
+   (authorized-keys
+    `(("root" ,pubkeyfile)))))
 
 (define minimal-ovh
   ;; This function of one argument returns an operating system that does
@@ -102,41 +101,30 @@ file-like object)."
       (minimal-ovh)  ;; Recursive call with no args
       (openssh-root-key ssh-public-key)))
     (() ;; No args, return the base OS with no ssh server
-     (operating-system
-       (locale "en_US.utf8")
-       (timezone "UTC")
-       (keyboard-layout (keyboard-layout "fr"))
-       (host-name "minimal-ovh")
-       (packages
-        (append
-         (list (specification->package "nss-certs"))
-         %base-packages))
-       (services
-        (cons
-         (service dhcp-client-service-type)
-         %base-services))
-       (bootloader
-        (bootloader-configuration
-         (bootloader grub-bootloader)
-         (targets '("/dev/sda"))
-         (keyboard-layout keyboard-layout)))
-       (initrd-modules
-        (append '("virtio_scsi") %base-initrd-modules))
-       (file-systems
-        (cons (file-system
+     (->
+      (operating-system
+        (locale "en_US.utf8")
+        (timezone "UTC")
+        (keyboard-layout (keyboard-layout "fr"))
+        (host-name "minimal-ovh")
+        (packages
+         (append
+          (list (specification->package "nss-certs"))
+          %base-packages))
+        (bootloader
+         (bootloader-configuration
+          (bootloader grub-bootloader)
+          (targets '("/dev/sda"))
+          (keyboard-layout keyboard-layout)))
+        (initrd-modules
+         (append '("virtio_scsi") %base-initrd-modules))
+        (file-systems
+         (cons (file-system
                  (mount-point "/")
                  (device "/dev/sda2")
                  (type "ext4"))
-               %base-file-systems))))))
-
-(define (add-services os . services)
-  "Add the given services to the given os"
-  (operating-system
-    (inherit os)
-    (services
-     (append
-      services
-      (operating-system-user-services os)))))
+               %base-file-systems)))
+      (.dhcp-client)))))
 
 (define (packages os . packages)
   "Return a copy of OS (an operating-system) edited in such a way that the given packages are globally available
@@ -225,19 +213,11 @@ to the system, even if the other fields of the user-group record differ."
                    groups))
       (operating-system-groups os)))))
 
-(define (activation os name gexp)
-  "Return a copy of OS (an operating-system) in which GEXP
-is run at activation time."
-  (add-services
-   os
-   (simple-service name activation-service-type gexp)))
-
 (define* (os/mkdir-p os path #:key mode (owner -1) (group -1))
   "Return a copy of OS (an operating system) in which there is a directory at
 PATH, optionally chmoded to MODE and/or chowned to OWNER."
-  (activation
+  (+activation
    os
-   (format #f "mkdir -p ~a" path)
    (with-imported-modules '((guix build utils))
      #~(begin
          (use-modules (guix build utils))
@@ -252,15 +232,15 @@ PATH, optionally chmoded to MODE and/or chowned to OWNER."
                     (vector-ref (getgr #$group) 2)
                     #$group))))))  ;; Assume numeric gid
 
-(define* (ensure-file-existence os path #:key mode (owner -1) (group -1))
+
+(define* (os/file os path #:key mode (owner -1) (group -1))
   "Return a copy os OS (an operating system) in which there is a file at PATH,
 optionally chmoded to MODE and/or chowned to OWNER.
 
 If the file already exists, its contents are left untouched, but it is chowned
 and chmoded."
-  (activation
+  (+activation
    os
-   (format #f "ensure the existence of ~a" path)
    (with-imported-modules '((guix build utils))
      #~(begin
          (use-modules (guix build utils))
@@ -294,14 +274,11 @@ with the given key file names or file-like objects as SSH public keys."
                                    groups))
         (home-directory (string-append "/home/" user))))
       (os/groups @ groups)
-      (add-services @ (map (lambda (keyfile)
-                             (simple-service
-                              (format #f "ssh key ~a for user ~a" keyfile user)
-                              openssh-service-type
-                              `((,user ,(if (string? keyfile)
-                                            (local-file keyfile)
-                                            keyfile)))))
-                           keys))))
+      (+openssh (map (lambda (keyfile)
+                       `(,user ,(if (string? keyfile)
+                                   (local-file keyfile)
+                                   keyfile)))
+                     keys))))
 
 (define* (http-reverse-proxy os #:key 
                              (from-host "localhost")
@@ -311,25 +288,22 @@ with the given key file names or file-like objects as SSH public keys."
                              (raw-content '())
                              (loc-conf-strings '()))
   "Return a copy of OS (an operating-system) edited in such a way that nginx is reverse-proxying the connections it receives at FROM-HOST:FROM-PORT to TO-HOST:TO-PORT."
-  (add-services
+  (+nginx
    os
-   (simple-service
-    (format #f "http-reverse-proxy-~a:~a->~a:~a"
-            from-host from-port to-host to-port)
-    nginx-service-type
-    (list (nginx-server-configuration
-           (listen `(,(format #f "~a" from-port)))
-           (server-name `(,from-host))
-           (locations
-            (list
-             (nginx-location-configuration
-              (uri "/")
-              (body `(,(format #f "proxy_pass http://~a:~a;"
-                               to-host to-port)
-                      ,(format #f "error_log ~a.error.log error;" from-host)
-                      ,(format #f "access_log ~a.access.log;" from-host)
-                      ,@loc-conf-strings)))))
-           (raw-content raw-content))))))
+   (list
+    (nginx-server-configuration
+     (listen `(,(format #f "~a" from-port)))
+     (server-name `(,from-host))
+     (locations
+      (list
+       (nginx-location-configuration
+        (uri "/")
+        (body `(,(format #f "proxy_pass http://~a:~a;"
+                         to-host to-port)
+                ,(format #f "error_log ~a.error.log error;" from-host)
+                ,(format #f "access_log ~a.access.log;" from-host)
+                ,@loc-conf-strings)))))
+     (raw-content raw-content)))))
 
 (define* (https-reverse-proxy os #:key
                               from-host
@@ -349,27 +323,23 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
         (privkey-path
          (or privkey-path
              (string-append "/etc/ssl/private" from-host "/privkey.pem"))))
-    (add-services
+    (+nginx
      os
-     (simple-service
-      (format #f "https-reverse-proxy-~a:~a->~a:~a"
-              from-host from-port to-host to-port)
-      nginx-service-type
-      (list (nginx-server-configuration
-             (listen `(,(format #f "~a ssl" from-port)))
-             (server-name `(,from-host))
-             (locations
-              (list
-               (nginx-location-configuration
-                (uri "/")
-                (body `(,(format #f "proxy_pass http://~a:~a;"
-                                 to-host to-port)
-                        ,(format #f "error_log ~a.error.log error;" from-host)
-                        ,(format #f "access_log ~a.access.log;" from-host)
-                        ,@loc-conf-strings)))))
-             (raw-content raw-content)
-             (ssl-certificate fullchain-path)
-             (ssl-certificate-key privkey-path)))))))
+     (list (nginx-server-configuration
+            (listen `(,(format #f "~a ssl" from-port)))
+            (server-name `(,from-host))
+            (locations
+             (list
+              (nginx-location-configuration
+               (uri "/")
+               (body `(,(format #f "proxy_pass http://~a:~a;"
+                                to-host to-port)
+                       ,(format #f "error_log ~a.error.log error;" from-host)
+                       ,(format #f "access_log ~a.access.log;" from-host)
+                       ,@loc-conf-strings)))))
+            (raw-content raw-content)
+            (ssl-certificate fullchain-path)
+            (ssl-certificate-key privkey-path))))))
 
 (define* (http-static-content os #:key
                               from-host
@@ -381,25 +351,21 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
   "Return a copy of OS (an operating-system) edited in such a way that nginx is serving static content from TO-DIR on FROM-HOST:FROM-PORT."
   (->
    os
-   (add-services
-    (simple-service
-     (format #f "http-static-content-~a:~a->~a"
-             from-host from-port to-dir)
-     nginx-service-type
-     (list (nginx-server-configuration
-            (listen `(,(format #f "~a" from-port)))
-            (server-name `(,from-host))
-            (locations
-             (list
-              (nginx-location-configuration
-               (uri "/")
-               (body `(,(format #f "root ~a;" to-dir)
-                       "index index.html;"
-                       ,(format #f "error_log ~a.error.log error;" from-host)
-                       ,(format #f "access_log ~a.access.log;" from-host)
-                       ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
-                       ,@loc-conf-strings)))))
-            (raw-content raw-content)))))
+   (+nginx
+    (list (nginx-server-configuration
+           (listen `(,(format #f "~a" from-port)))
+           (server-name `(,from-host))
+           (locations
+            (list
+             (nginx-location-configuration
+              (uri "/")
+              (body `(,(format #f "root ~a;" to-dir)
+                      "index index.html;"
+                      ,(format #f "error_log ~a.error.log error;" from-host)
+                      ,(format #f "access_log ~a.access.log;" from-host)
+                      ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
+                      ,@loc-conf-strings)))))
+           (raw-content raw-content))))
    (os/mkdir-p to-dir #:mode #o550 #:owner "nginx" #:group "nginx")))
 
 (define* (https-static-content os #:key
@@ -422,27 +388,23 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
              (string-append "/etc/ssl/private" from-host "/privkey.pem"))))
     (->
      os
-     (add-services
-      (simple-service
-       (format #f "https-static-content:~a:~a->~a"
-               from-host from-port to-dir)
-       nginx-service-type
-       (list (nginx-server-configuration
-              (listen `(,(format #f "~a ssl" from-port)))
-              (server-name `(,from-host))
-              (locations
-               (list
-                (nginx-location-configuration
-                 (uri "/")
-                 (body `(,(format #f "root ~a;" to-dir)
-                         "index index.html;"
-                         ,(format #f "error_log ~a.error.log error;" from-host)
-                         ,(format #f "access_log ~a.access.log;" from-host)
-                         ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
-                         ,@loc-conf-strings)))))
-              (raw-content raw-content)
-              (ssl-certificate fullchain-path)
-              (ssl-certificate-key privkey-path)))))
+     (+nginx
+      (list (nginx-server-configuration
+             (listen `(,(format #f "~a ssl" from-port)))
+             (server-name `(,from-host))
+             (locations
+              (list
+               (nginx-location-configuration
+                (uri "/")
+                (body `(,(format #f "root ~a;" to-dir)
+                        "index index.html;"
+                        ,(format #f "error_log ~a.error.log error;" from-host)
+                        ,(format #f "access_log ~a.access.log;" from-host)
+                        ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
+                        ,@loc-conf-strings)))))
+             (raw-content raw-content)
+             (ssl-certificate fullchain-path)
+             (ssl-certificate-key privkey-path))))
      (os/mkdir-p to-dir #:mode #o550 #:owner "nginx" #:group "nginx"))))
 
 (define* (mumble os #:key
@@ -452,12 +414,10 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                  (privkey-path #f)
                  (port 64738))
   "Return a copy of OS (an operating-system) edited in such a way that a mumble server is running."
-  (add-services
+  (.mumble-server
    os
-   (service mumble-server-service-type
-            (mumble-server-configuration
-             (welcome-text welcome)
-             (port port)
-             (server-password password)
-             (ssl-cert fullchain-path)
-             (ssl-key privkey-path)))))
+   (welcome-text welcome)
+   (port port)
+   (server-password password)
+   (ssl-cert fullchain-path)
+   (ssl-key privkey-path)))
