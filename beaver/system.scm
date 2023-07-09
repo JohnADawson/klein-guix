@@ -19,6 +19,7 @@
   #:use-module (gnu system setuid)
   #:use-module (gnu packages tls)
   #:use-module (gnu packages admin)
+  #:use-module (gnu packages version-control)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
   #:use-module (srfi srfi-9 gnu)
@@ -44,6 +45,7 @@
             suc-private-channel
             suc-public-channel
             suc-dropbox-channel
+            os/git
             ->
             ))
 
@@ -513,3 +515,35 @@ it, members of group READERS will be able to read from it."
                 #:mode #o554
                 #:owner writers
                 #:group writers))))
+
+(define (os/git os)
+    "Return a copy of OS (an operating-system) edited in such a way that a user
+and group named git exist. Anybody can log is as git through SSH, with no
+password or keys.  If everything works right, git should be quite
+powerless (no shell, no port forward, etc.), and should only be able to be
+used to access git repositories on the os through ssh."
+    (-> os
+        (groups
+         (user-group
+          (name "git")
+          (system? #t)))
+        (users
+         (user-account
+          (name "git")
+          (group "git")
+          (shell (file-append git "/bin/git-shell"))
+          (system? #t)
+          (password "")))
+        (~openssh
+         (password-authentication? #f)
+         (allow-empty-passwords? #t)
+         (extra-content "
+Match User git
+    PasswordAuthentication yes
+    AuthenticationMethods none
+    PermitEmptyPasswords yes
+    AllowAgentForwarding no
+    AllowTcpForwarding no
+    PermitTunnel no
+    X11Forwarding no
+"))))
