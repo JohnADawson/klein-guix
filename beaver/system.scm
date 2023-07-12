@@ -523,6 +523,7 @@ password or keys.  If everything works right, git should be quite
 powerless (no shell, no port forward, etc.), and should only be able to be
 used to access git repositories on the os through ssh."
     (-> os
+        (packages git)
         (groups
          (user-group
           (name "git")
@@ -531,9 +532,14 @@ used to access git repositories on the os through ssh."
          (user-account
           (name "git")
           (group "git")
+          (home-directory "/srv/git/")
           (shell (file-append git "/bin/git-shell"))
           (system? #t)
           (password "")))
+        (os/mkdir-p "/srv/git/"
+                    #:mode #o570
+                    #:owner "git"
+                    #:group "users")
         (~openssh
          (password-authentication? #f)
          (allow-empty-passwords? #t)
