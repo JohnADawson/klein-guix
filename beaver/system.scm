@@ -46,6 +46,7 @@
             suc-public-channel
             suc-dropbox-channel
             os/git
+            os/hostname
             ->
             ))
 
@@ -553,3 +554,10 @@ Match User git
     PermitTunnel no
     X11Forwarding no
 "))))
+
+(define (os/hostname os name)
+    "Return a copy of OS (an operating-system) edited in such a way that its
+hostname is NAME."
+    (operating-system
+      (inherit os)
+      (host-name name)))
