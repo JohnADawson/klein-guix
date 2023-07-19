@@ -19,11 +19,11 @@
   #:use-module (gnu packages xorg))
 
 (define-public suc
-  (let ((revision "2")
-        (commit "e8ae78c1f0f42244794c5e649991a5c683e18765"))
+  (let ((revision "3")
+        (commit "46ca8c374db338149fe6a82082f7fab7d067d717"))
     (package
       (name "suc")
-      (version (git-version "20230411" revision commit))
+      (version (git-version "20230719" revision commit))
       (source
        (origin
          (method git-fetch)
@@ -32,35 +32,22 @@
                (commit commit)))
          (file-name (git-file-name name version))
          (sha256
-          (base32 "0azdw0yz1j7xn4z930ixzh7njjlwfp1hrkvpad8097rj7jznz34z"))))
+          (base32 "08m74k4y5zql9m1ff12x6x7pigg7irc0is7xzj950rfn7f0kncz5"))))
       (build-system gnu-build-system)
       (arguments
        `(#:tests? #f                    ; no tests
          #:phases
          (modify-phases %standard-phases
-           (replace 'configure          ; no configure script but taking this
-                                        ; opportunity to replace the hard
-                                        ; coded path to suc.sh
-             (lambda* (#:key inputs outputs #:allow-other-keys)
-               (let* ((out (assoc-ref outputs "out"))
-                      (bin (string-append out "/bin"))
-                      (bash (assoc-ref inputs "bash-minimal"))
-                      (coreutils (assoc-ref inputs "coreutils")))
-                 (substitute* "suc_wrapper.c"
-                   (("/usr/bin/suc.sh")
-                    (string-append bin "/suc.sh"))
-                   (("/bin/bash")
-                    (string-append bash "/bin/bash")))
-                 (substitute* "suc.sh"
-                   (("/usr/bin/true")
-                    (string-append coreutils "/bin/true"))
-                   (("/usr/bin/echo")
-                    (string-append coreutils "/bin/echo"))
-                   (("/usr/bin/date")
-                    (string-append coreutils "/bin/date"))
-                   (("/usr/bin/id")
-                    (string-append coreutils "/bin/id"))))))
-           (replace 'install            ; no install target
+           (add-after
+               'configure
+               'fix-path ; replace the hard coded path to suc.sh
+               (lambda* (#:key inputs outputs #:allow-other-keys)
+                 (let* ((out (assoc-ref outputs "out"))
+                        (bin (string-append out "/bin")))
+                   (substitute* "suc_wrapper.c"
+                     (("/usr/bin/suc.sh")
+                      (string-append bin "/suc.sh"))))))
+           (replace 'install
              (lambda* (#:key outputs #:allow-other-keys)
                (let* ((out (assoc-ref outputs "out"))
                       (bin (string-append out "/bin")))
@@ -75,6 +62,8 @@
                  (install-file "suc" bin)))))))
       (propagated-inputs
        (list rlwrap python-pygments))
+      (native-inputs
+       (list which))
       (inputs
        (list bash-minimal coreutils))
         ;which perl))
