@@ -20,7 +20,7 @@
 
 (define-public suc
   (let ((revision "3")
-        (commit "46ca8c374db338149fe6a82082f7fab7d067d717"))
+        (commit "5a5ba1eca7144243090566cd541f6a0fcf4a5083"))
     (package
       (name "suc")
       (version (git-version "20230719" revision commit))
@@ -32,7 +32,7 @@
                (commit commit)))
          (file-name (git-file-name name version))
          (sha256
-          (base32 "08m74k4y5zql9m1ff12x6x7pigg7irc0is7xzj950rfn7f0kncz5"))))
+          (base32 "11siw2j7iskqd7wqjvdl8rjzy4j6aphg6c7znblzlbhizki8vqgn"))))
       (build-system gnu-build-system)
       (arguments
        `(#:tests? #f                    ; no tests
