@@ -26,6 +26,7 @@
   #:use-module (ice-9 match)
   #:use-module (beaver functional-services)
   #:use-module (beaver packages plan9)
+  #:use-module (beaver packages unix)
   #:export (minimal-container
             minimal-ovh
             openssh-root-key
@@ -47,6 +48,7 @@
             suc-dropbox-channel
             os/git
             os/hostname
+            os/permaudit
             ->
             ))
 
@@ -577,3 +579,17 @@ hostname is NAME."
     (operating-system
       (inherit os)
       (host-name name)))
+
+(define (os/permaudit os)
+   "Return a copy of OS (an operating-system) edited in such a way that the
+permaudit tool is installed, which implies it is setuid root, and the sudoers
+files is edited to let root impersonate any group."
+   (operating-system
+     (inherit
+      (-> os
+          (packages permaudit)
+          (os/setuid (file-append permaudit "/bin/permaudit")
+                     #:mode #o554
+                     #:owner "root"
+                     #:group "users")))
+      (sudoers-file (plain-file "sudoers" "root ALL=(ALL:ALL) ALL"))))
