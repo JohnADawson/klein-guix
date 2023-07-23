@@ -553,7 +553,23 @@ Match User git
     AllowTcpForwarding no
     PermitTunnel no
     X11Forwarding no
-"))))
+"))
+        ;; As a workaround for this bug: https://issues.guix.gnu.org/64648 we
+        ;; provide anonymou git:// access as well, for all repos in /srv/git.
+        ;; This is far from ideal. I would like to use SSH only.
+        (+shepherd-root
+         (list (shepherd-service
+                (documentation "Run the git-daemon.")
+                (requirement '(networking))
+                (provision '(git-daemon))
+                (start #~(make-forkexec-constructor
+                          (list #$(file-append
+                                   git
+                                   "/bin/git") "daemon" "--base-path=/srv/git" "--export-all")
+                          #:user "git"
+                          #:group "git"
+                          #:log-file "/var/log/git-daemon.log"))
+                (stop #~(make-kill-destructor)))))))
 
 (define (os/hostname os name)
     "Return a copy of OS (an operating-system) edited in such a way that its
