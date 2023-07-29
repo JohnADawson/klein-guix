@@ -2,6 +2,7 @@
   #:use-module (guix build-system gnu)
   #:use-module (guix git)
   #:use-module (guix git-download)
+  #:use-module (guix download)
   #:use-module (gnu system)
   #:use-module (gnu system setuid)
   #:use-module (gnu services)
@@ -20,6 +21,53 @@
   #:use-module (gnu packages emacs)
   #:use-module (gnu packages admin)
   #:use-module (gnu packages xorg))
+
+(define-public finger
+  (package
+    (name "finger")
+    (version "0.17")
+    (source (origin
+              (method url-fetch)
+              (uri (string-append "http://ftp.linux.org.uk/pub/linux/Networking/netkit/bsd-finger-"
+                                  version ".tar.gz"))
+              (sha256
+               (base32
+                "1yhkiv0in588il7f84k2xiy78g9lv12ll0y7047gazhiimk5v244"))))
+    (build-system gnu-build-system)
+    (arguments
+     '(#:tests? #f
+       #:phases
+       (modify-phases %standard-phases
+         (replace 'configure
+           ;; The ./configure doesn't ignore unknown
+           ;; standard autotools options like CONFIG_SHELL.
+           (lambda* (#:key inputs outputs #:allow-other-keys)
+             (let* ((out (assoc-ref outputs "out")))
+               (invoke "./configure"
+                       (string-append "--prefix=" out)))))
+         (add-after 'configure 'sub-old-imports
+           (lambda _
+             (substitute* '("finger/lprint.c" "finger/sprint.c")
+               (("sys/time.h") "time.h"))))
+         (replace 'install
+           ;; Easier to do it in scheme than to fix the original Makefile rule
+           (lambda* (#:key outputs #:allow-other-keys)
+             (let* ((out  (assoc-ref outputs "out"))
+                    (bin (string-append out "/bin"))
+                    (man1 (string-append out "/share/man/man1"))
+                    (man8 (string-append out "/share/man/man8")))
+               (install-file "finger/finger" bin)
+               (install-file "finger/finger.1" man1)
+               (install-file "fingerd/fingerd" bin)
+               (install-file "fingerd/fingerd.8" man8)))))))
+    (native-inputs (list))
+    (synopsis "Find information about other users")
+    (home-page "https://wiki.linuxfoundation.org/networking/netkit")
+    (description
+     "This is bsd-finger-0.17 for Linux.
+
+This package updates bsd-finger-0.16.")
+    (license license:bsd-4))))
 
 (define-public permaudit
   (let ((revision "1")
