@@ -67,7 +67,7 @@
      "This is bsd-finger-0.17 for Linux.
 
 This package updates bsd-finger-0.16.")
-    (license license:bsd-4))))
+    (license license:bsd-4)))
 
 (define-public permaudit
   (let ((revision "1")
