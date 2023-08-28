@@ -132,10 +132,11 @@ file-like object)."
         (file-systems
          (cons (file-system
                  (mount-point "/")
-                 (if (access? "/dev/sda2" F_OK)  ; As of 2022-08-28 OVH vps don't have a bios boot partition anymore
-                                        ; but support is needed for VPSs created before this date
-                     (device "/dev/sda2")
-                     (device "/dev/sda1"))
+                 (device
+                  (if (access? "/dev/sda2" F_OK)
+                      ;; As of 2022-08-28 OVH vps don't have a bios boot partition anymore
+                      ;; but support is needed for VPSs created before this date
+                     "/dev/sda2" "/dev/sda1"))
                  (type "ext4"))
                %base-file-systems)))
       (.dhcp-client)))))
