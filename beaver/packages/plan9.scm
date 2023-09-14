@@ -1,5 +1,6 @@
 (define-module (beaver packages plan9)
   #:use-module (guix build-system gnu)
+  #:use-module (guix build-system go)
   #:use-module (guix git-download)
   #:use-module (gnu system)
   #:use-module (gnu system setuid)
@@ -12,6 +13,7 @@
   #:use-module (guix utils)
   #:use-module ((guix licenses) #:prefix license:)
   #:use-module (gnu packages base)
+  #:use-module (gnu packages golang)
   #:use-module (gnu packages python-xyz)
   #:use-module (gnu packages readline)
   #:use-module (gnu packages bash)
@@ -75,3 +77,60 @@
 
 The core is basically a few lines of bash.")
       (license license:expat))))
+
+(define-public go-github-com-u-root-uio-ulog
+  (package
+    (name "go-github-com-u-root-uio-cp")
+    (version "0.0.0-20230305220412-3e8cd9d6bf63")
+    (source (origin
+              (method git-fetch)
+              (uri (git-reference
+                    (url "https://github.com/u-root/uio")
+                    (commit (go-version->git-ref version))))
+              (file-name (git-file-name name version))
+              (sha256
+               (base32
+                "1gvv66ixkgwikjx8sjdknvrmd08wv2ia02q8n8y3mnkhrgyyx1yf"))))
+    (build-system go-build-system)
+    (arguments
+     (list
+      #:import-path "github.com/u-root/uio/ulog"
+      #:unpack-path "github.com/u-root/uio"
+      #:install-source? #t
+      ;; Source-only package
+      #:tests? #f
+      #:phases
+      #~(modify-phases %standard-phases
+          ;; Source-only package
+          (delete 'build))))
+    (home-page "https://github.com/u-root/uio")
+    (synopsis "uio")
+    (description #f)
+    (license license:bsd-3)))
+
+(define-public go-github-com-hugelgupf-p9-cmd-p9ufs
+  (package
+    (name "go-github-com-hugelgupf-p9-cmd-p9ufs")
+    (version "0.3.0")
+    (source (origin
+              (method git-fetch)
+              (uri (git-reference
+                    (url "https://github.com/hugelgupf/p9")
+                    (commit (string-append "v" version))))
+              (file-name (git-file-name name version))
+              (sha256
+               (base32
+                "1ylbqh4in95xbj1pmdnxk3rhz0956gqg1m8sbivl30lyr6cmzphb"))))
+    (build-system go-build-system)
+    (arguments
+     `(#:import-path "github.com/hugelgupf/p9/cmd/p9ufs"
+       #:unpack-path "github.com/hugelgupf/p9"
+       #:go ,go-1.20))
+    (propagated-inputs `(("go-golang-org-x-sys" ,go-golang-org-x-sys)
+                         ("go-github-com-u-root-uio-ulog" ,go-github-com-u-root-uio-ulog)))
+    (home-page "https://github.com/hugelgupf/p9")
+    (synopsis "p9")
+    (description
+     "p9 is a Golang 9P2000.L client and server originally written for @code{gVisor}.
+p9 supports Windows, BSD, and Linux on most Go-available architectures.")
+    (license license:asl2.0)))
