@@ -134,3 +134,47 @@ The core is basically a few lines of bash.")
      "p9 is a Golang 9P2000.L client and server originally written for @code{gVisor}.
 p9 supports Windows, BSD, and Linux on most Go-available architectures.")
     (license license:asl2.0)))
+
+(define-public 9mount
+  (package
+    (name "9mount")
+    (version "1.3.0")
+    (source (origin
+              (method git-fetch)
+              (uri (git-reference
+                    (url "https://github.com/sqweek/9mount/")
+                    (commit "8009fdbb8022fb1320e297ee60024362e0df5618")))
+              (file-name (git-file-name name version))
+              (sha256
+               (base32
+                "1kd93faadbqh667xs01nx3cm8a3j8qvgh2896s7nijqwim9n63zd"))))
+    (build-system gnu-build-system)
+    (arguments
+     `(#:make-flags (list
+                     "CC=gcc"
+                     (string-append "prefix=" (assoc-ref %outputs "out")))
+       #:phases
+       (modify-phases %standard-phases
+         ;; No configure is needed, no tests are provided
+         ;; but the Makefile tries to chown the binaries
+         ;; which can't be done at package definition,
+         ;; as suid binaries can't exist in the store, but must
+         ;; be done at os-definition.
+         (replace 'configure
+           (lambda _
+             (substitute* "Makefile"
+               (("chown root:users") "#chown root:users"))))
+         (delete 'check))))
+    (propagated-inputs `())
+    (home-page "http://sqweek.net/code/9mount/")
+    (synopsis "SUID mount tools to mount 9p filesystems.")
+    (description
+     "9mount is a set of SUID tools for mounting 9p filesystems via v9fs to help
+cope with linux's poor mount support (I have to be root? Hostnames are only
+resolved for nfs?). It also gives dial string support and defaults to 9p2000.
+
+The tools offer a level of security - 9mount will only let you mount over
+non-sticky directories you have write access to (no mounting over /tmp), and
+9umount won't let you unmount partitions mounted by someone else, unless the
+mount point happens to be in your home directory.")
+    (license license:isc)))
