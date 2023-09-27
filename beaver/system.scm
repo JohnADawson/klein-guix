@@ -49,6 +49,7 @@
             os/git
             os/hostname
             os/permaudit
+            os/9mount
             ->
             ))
 
@@ -597,3 +598,23 @@ files is edited to let root impersonate any group."
                      #:owner "root"
                      #:group "users")))
       (sudoers-file (plain-file "sudoers" "root ALL=(ALL:ALL) ALL"))))
+
+(define (os/9mount os)
+   "Return a copy of OS (an operating-system) edited in such a way that the
+9mount tool suite is installed, which implies it is setuid root."
+   (operating-system
+     (inherit
+      (-> os
+          (packages 9mount)
+          (os/setuid (file-append 9mount "/bin/9mount")
+                     #:mode #o555
+                     #:owner "root"
+                     #:group "users")
+          (os/setuid (file-append 9mount "/bin/9bind")
+                     #:mode #o555
+                     #:owner "root"
+                     #:group "users")
+          (os/setuid (file-append 9mount "/bin/9umount")
+                     #:mode #o555
+                     #:owner "root"
+                     #:group "users")))))
