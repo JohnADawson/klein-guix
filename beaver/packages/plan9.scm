@@ -1,6 +1,7 @@
 (define-module (beaver packages plan9)
   #:use-module (guix build-system gnu)
   #:use-module (guix build-system go)
+  #:use-module (guix build-system copy)
   #:use-module (guix git-download)
   #:use-module (gnu system)
   #:use-module (gnu system setuid)
@@ -178,3 +179,42 @@ non-sticky directories you have write access to (no mounting over /tmp), and
 9umount won't let you unmount partitions mounted by someone else, unless the
 mount point happens to be in your home directory.")
     (license license:isc)))
+
+(define-public mount.9p
+  (package
+    (name "mount.9p")
+    (version "4.3-2")
+    (source (origin
+              (method git-fetch)
+              (uri (git-reference
+                    (url "https://github.com/nfs-ganesha/nfs-ganesha")
+                    (commit "2a57b6d53295426247b200cd100ba0741b12aff9")))
+              (file-name (git-file-name name version))
+              (sha256
+               (base32
+                "03rnlzb7cgdv38rfnmxcv2a4dr279yp60mciscjfqjjlv5nv0z3c"))))
+    (build-system copy-build-system)
+    (arguments
+     '(#:phases
+       (modify-phases %standard-phases
+         ;; No configure is needed, no tests are provided
+         ;; but the Makefile tries to chown the binaries
+         ;; which can't be done at package definition,
+         ;; as suid binaries can't exist in the store, but must
+         ;; be done at os-definition.
+         (add-before 'install 'fix-path
+           (lambda _
+             ;; HERE fix mount's path
+             (substitute* "src/tools/mount.9P"
+               (("/bin/mount") "/run/setuid-programs/mount"))))
+         (delete 'check))
+       #:install-plan
+       '(("src/tools/mount.9P" "bin/mount.9p"))))
+    (propagated-inputs `())
+    (home-page "https://github.com/nfs-ganesha/nfs-ganesha/blob/next/src/tools/mount.9P")
+    (synopsis "SUID mount wrapper to mount 9p filesystems.")
+    (description
+     "Mount is a privileged operation. Mounting 9P filesystems ought to be doable
+by unprivileged users. mount.9p is a setuid wrapper that allows unprivileged
+users to successfully call mount -t 9p. It works the same way as mount.nfs.")
+    (license license:lgpl3+)))
