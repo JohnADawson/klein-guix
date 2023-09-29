@@ -50,6 +50,7 @@
             os/hostname
             os/permaudit
             os/9mount
+            os/mount.9p
             ->
             ))
 
