@@ -618,3 +618,15 @@ files is edited to let root impersonate any group."
                      #:mode #o555
                      #:owner "root"
                      #:group "users")))))
+
+(define (os/mount.9p os)
+   "Return a copy of OS (an operating-system) edited in such a way that the
+mount.9p wrapper is installed, which implies it is setuid root."
+   (operating-system
+     (inherit
+      (-> os
+          (packages mount.9p)
+          (os/setuid (file-append mount.9p "/bin/mount.9p")
+                     #:mode #o555
+                     #:owner "root"
+                     #:group "users")))))
