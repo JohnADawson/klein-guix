@@ -181,40 +181,54 @@ mount point happens to be in your home directory.")
     (license license:isc)))
 
 (define-public mount.9p
-  (package
-    (name "mount.9p")
-    (version "4.3-2")
-    (source (origin
-              (method git-fetch)
-              (uri (git-reference
-                    (url "https://github.com/nfs-ganesha/nfs-ganesha")
-                    (commit "2a57b6d53295426247b200cd100ba0741b12aff9")))
-              (file-name (git-file-name name version))
-              (sha256
-               (base32
-                "03rnlzb7cgdv38rfnmxcv2a4dr279yp60mciscjfqjjlv5nv0z3c"))))
-    (build-system copy-build-system)
-    (arguments
-     '(#:phases
-       (modify-phases %standard-phases
-         ;; No configure is needed, no tests are provided
-         ;; but the Makefile tries to chown the binaries
-         ;; which can't be done at package definition,
-         ;; as suid binaries can't exist in the store, but must
-         ;; be done at os-definition.
-         (add-before 'install 'fix-path
-           (lambda _
-             ;; HERE fix mount's path
-             (substitute* "src/tools/mount.9P"
-               (("/bin/mount") "/run/setuid-programs/mount"))))
-         (delete 'check))
-       #:install-plan
-       '(("src/tools/mount.9P" "bin/mount.9p"))))
-    (propagated-inputs `())
-    (home-page "https://github.com/nfs-ganesha/nfs-ganesha/blob/next/src/tools/mount.9P")
-    (synopsis "SUID mount wrapper to mount 9p filesystems.")
-    (description
-     "Mount is a privileged operation. Mounting 9P filesystems ought to be doable
-by unprivileged users. mount.9p is a setuid wrapper that allows unprivileged
-users to successfully call mount -t 9p. It works the same way as mount.nfs.")
-    (license license:lgpl3+)))
+  (let ((revision "1")
+        (commit "2f7df72fb4b1a710673b2c9fc41122feb8db2e94"))
+    (package
+      (name "mount.9p")
+      (version (git-version "20231002" revision commit))
+      (source
+       (origin
+         (method git-fetch)
+         (uri (git-reference
+               (url "git://the-dam.org/mount.9p")
+               (commit commit)))
+         (file-name (git-file-name name version))
+         (sha256
+          (base32 "12659v27731zm32jldahqlrav1nyvvz0vdc4nzyxzpmz5bx0pgdd"))))
+      (build-system gnu-build-system)
+      (arguments
+       `(#:tests? #f                    ; no tests
+         #:phases
+         (modify-phases %standard-phases
+           (add-after
+               'configure
+               'fix-path ; replace the hard coded path to suc.sh
+               (lambda* (#:key inputs outputs #:allow-other-keys)
+                 (let* ((out (assoc-ref outputs "out"))
+                        (bin (string-append out "/bin")))
+                   (substitute* "mount.9p_wrapper.c"
+                     (("/usr/bin/mount.9p.sh")
+                      (string-append bin "/mount.9p.sh"))))))
+           (replace 'install
+             (lambda* (#:key outputs #:allow-other-keys)
+               (let* ((out (assoc-ref outputs "out"))
+                      (bin (string-append out "/bin")))
+                 ;; Those chmod won't be respected in the store anyway
+                 ;; (the store is read-only, and you can't setuid a binary in it)
+                 ;; but this is the spirit of upstream's makefile target "install"
+                 (chmod "mount.9p.sh" #o644)
+                 (install-file "mount.9p.sh" bin)
+                 (chmod "mount.9p" #o4754)
+                 (install-file "mount.9p" bin)))))))
+      (native-inputs
+       (list which))
+      (inputs
+       (list bash-minimal coreutils))
+      (synopsis "suid mount wrapper for 9p.")
+      (home-page "https://the-dam.org/FIXME")
+    (description "Mount requires privileges, but mounting 9P filesystems ought to be doable
+by unprivileged users.
+
+=mount.9p= is a setuid wrapper that allows unprivileged users to successfully
+call mount -t 9p. It works the same way as mount.nfs.")
+      (license license:agpl3+))))
