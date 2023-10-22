@@ -1,5 +1,6 @@
 (define-module (beaver packages unix)
   #:use-module (guix build-system gnu)
+  #:use-module (guix build-system ruby)
   #:use-module (guix git)
   #:use-module (guix git-download)
   #:use-module (guix download)
@@ -17,6 +18,7 @@
   #:use-module (gnu packages python-xyz)
   #:use-module (gnu packages readline)
   #:use-module (gnu packages bash)
+  #:use-module (gnu packages ruby)
   #:use-module (gnu packages perl)
   #:use-module (gnu packages emacs)
   #:use-module (gnu packages admin)
@@ -120,3 +122,44 @@ This package updates bsd-finger-0.16.")
       (description
        "Permaudit lets you see who can read or write on the specified directory.")
       (license license:agpl3+))))
+
+(define-public ruby-xdg-2.2
+  (package
+    (name "ruby-xdg")
+    (version "2.2.5")
+    (source
+     (origin
+       (method url-fetch)
+       (uri (rubygems-uri "xdg" version))
+       (sha256
+        (base32 "04xr4cavnzxlk926pkji7b5yiqy4qsd3gdvv8mg6jliq6sczg9gk"))))
+    (build-system ruby-build-system)
+    (arguments
+     `(#:tests? #f
+       #:ruby ,ruby-3.2))
+    (synopsis "A XDG Base Directory Specification implementation.")
+    (description
+     "This package provides a XDG Base Directory Specification implementation.")
+    (home-page "https://alchemists.io/projects/xdg")
+    (license #f)))
+
+(define-public ruby-tmuxinator
+  (package
+    (name "ruby-tmuxinator")
+    (version "3.0.5")
+    (source
+     (origin
+       (method url-fetch)
+       (uri (rubygems-uri "tmuxinator" version))
+       (sha256
+        (base32 "1ycsx9mvl0jsds4igi6avxclsyl5lndh1mpj2ykvzfz26wdddg6p"))))
+    (build-system ruby-build-system)
+    (arguments
+     `(#:tests? #f
+       #:ruby ,ruby-3.2))
+    (propagated-inputs (list ruby-erubis ruby-thor ruby-xdg-2.2))
+    (synopsis "Create and manage complex tmux sessions easily.")
+    (description "Create and manage complex tmux sessions easily.")
+    (home-page "https://github.com/tmuxinator/tmuxinator")
+    (license license:expat)))
+
