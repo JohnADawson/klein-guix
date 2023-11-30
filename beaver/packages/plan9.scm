@@ -232,3 +232,302 @@ by unprivileged users.
 =mount.9p= is a setuid wrapper that allows unprivileged users to successfully
 call mount -t 9p. It works the same way as mount.nfs.")
       (license license:agpl3+))))
+
+(define-public go-github-com-julusian-godocdown
+  (package
+    (name "go-github-com-julusian-godocdown")
+    (version "0.0.0-20170816220326-6d19f8ff2df8")
+    (source
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://github.com/Julusian/godocdown")
+             (commit (go-version->git-ref version))))
+       (file-name (git-file-name name version))
+       (sha256
+        (base32 "1qb8l77jlnrpx316s6chgygv62vgsalmf3rsrgxrissmngpg71an"))))
+    (build-system go-build-system)
+    (arguments
+     '(#:import-path "github.com/robertkrimen/godocdown/godocdown"
+       #:unpack-path "github.com/robertkrimen/godocdown"
+       #:tests? #f))
+    (home-page "https://github.com/Julusian/godocdown")
+    (synopsis #f)
+    (description #f)
+    (license #f)))
+
+(define-public go-github-com-robertkrimen-godocdown
+  (package
+    (name "go-github-com-robertkrimen-godocdown")
+    (version "0.0.0-20130622164427-0bfa04905481")
+    (source
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://github.com/robertkrimen/godocdown")
+             (commit (go-version->git-ref version))))
+       (file-name (git-file-name name version))
+       (sha256
+        (base32 "0jgxv2y2anca4xp47lv4lv5n5dcfnfg78bn36vaqvg4ks2gsw0g6"))))
+    (build-system go-build-system)
+    (arguments
+     '(#:import-path "github.com/robertkrimen/godocdown/godocdown"
+       #:unpack-path "github.com/robertkrimen/godocdown"
+       #:tests? #f))
+    (home-page "https://github.com/robertkrimen/godocdown")
+    (synopsis #f)
+    (description #f)
+    (license #f)))
+
+(define-public go-github-com-stephens2424-writerset
+  (package
+    (name "go-github-com-stephens2424-writerset")
+    (version "1.0.2")
+    (source
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://github.com/stephens2424/writerset")
+             (commit (string-append "v" version))))
+       (file-name (git-file-name name version))
+       (sha256
+        (base32 "0609dxb6h9lncv09b7sr04kwwhgjv9kb476rzdww406mb7g0ffkh"))))
+    (build-system go-build-system)
+    (arguments
+     '(#:import-path "github.com/stephens2424/writerset"))
+    (propagated-inputs `(("go-github-com-stretchr-testify" ,go-github-com-stretchr-testify)
+                         ("go-github-com-robertkrimen-godocdown" ,go-github-com-robertkrimen-godocdown)
+                         ("go-github-com-julusian-godocdown" ,go-github-com-julusian-godocdown)))
+    (home-page "https://github.com/stephens2424/writerset")
+    (synopsis "writerset")
+    (description
+     "Package writerset implements a mechanism to add and remove writers from a
+construct similar to io.@code{MultiWriter}.")
+    (license license:bsd-3)))
+
+(define-public go-github-com-elazarl-go-bindata-assetfs
+  (package
+    (name "go-github-com-elazarl-go-bindata-assetfs")
+    (version "1.0.1")
+    (source
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://github.com/elazarl/go-bindata-assetfs")
+             (commit (string-append "v" version))))
+       (file-name (git-file-name name version))
+       (sha256
+        (base32 "05j8gy417gcildmxa04m8ylriaakadr7zvwn2ggq56pdg7b63knc"))))
+    (build-system go-build-system)
+    (arguments
+     '(#:import-path "github.com/elazarl/go-bindata-assetfs"))
+    (home-page "https://github.com/elazarl/go-bindata-assetfs")
+    (synopsis "go-bindata-assetfs")
+    (description
+     "assetfs allows packages to serve static content embedded with the go-bindata
+tool with the standard net/http package.")
+    (license license:bsd-2)))
+
+(define-public go-github-com-dvyukov-go-fuzz
+  (package
+    (name "go-github-com-dvyukov-go-fuzz")
+    (version "0.0.0-20231019021653-5581da83c52f")
+    (source
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://github.com/dvyukov/go-fuzz")
+             (commit (go-version->git-ref version))))
+       (file-name (git-file-name name version))
+       (sha256
+        (base32 "09a2g5v9i7jzcg55sxfs0jgdyz6ni3gmljp9q2k3hvxrb3fzp7ff"))))
+    (build-system go-build-system)
+    (arguments
+     '(#:import-path "github.com/dvyukov/go-fuzz/go-fuzz-build"
+       #:unpack-path "github.com/dvyukov/go-fuzz"))
+    (home-page "https://github.com/dvyukov/go-fuzz")
+    (synopsis "go-fuzz: randomized testing for Go")
+    (description
+     "Go-fuzz is a coverage-guided
+@@url{http://en.wikipedia.org/wiki/Fuzz_testing,fuzzing solution} for testing of
+Go packages.  Fuzzing is mainly applicable to packages that parse complex inputs
+(both text and binary), and is especially useful for hardening of systems that
+parse inputs from potentially malicious users (e.g. anything accepted over a
+network).")
+    (license license:asl2.0)))
+
+(define-public go-bazil-org-fuse
+  (package
+    (name "go-bazil-org-fuse")
+    (version "0.0.0-20230120002735-62a210ff1fd5")
+    (source
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://github.com/bazil/fuse")
+             (commit (go-version->git-ref version))))
+       (file-name (git-file-name name version))
+       (sha256
+        (base32 "057l810cmbllmby6ds3x8pq4agpzm6dpg8hhh2ma3acnir3p84zx"))))
+    (build-system go-build-system)
+    (arguments
+     '(#:import-path "bazil.org/fuse"
+       #:tests? #f)) ;;Tests depend on fuse, too complex to make them work whithin the guix build container
+    (propagated-inputs `(("go-golang-org-x-xerrors" ,go-golang-org-x-xerrors)
+                         ("go-golang-org-x-tools" ,go-golang-org-x-tools)
+                         ("go-github-com-stephens2424-writerset" ,go-github-com-stephens2424-writerset)
+                         ("go-github-com-elazarl-go-bindata-assetfs" ,go-github-com-elazarl-go-bindata-assetfs)
+                         ("go-golang-org-x-sys" ,go-golang-org-x-sys)
+                         ("go-github-com-tv42-httpunix" ,go-github-com-tv42-httpunix)))
+                         ;;("go-github-com-dvyukov-go-fuzz" ,go-github-com-dvyukov-go-fuzz)))
+    (home-page "https://bazil.org/fuse")
+    (synopsis "bazil.org/fuse -- Filesystems in Go")
+    (description
+     "Package fuse enables writing FUSE file systems on Linux and @code{FreeBSD}.")
+    (license license:isc)))
+
+(define-public go-github-com-hugelgupf-p9-linux
+  (package
+    (name "go-github-com-hugelgupf-p9-linux")
+    (version "0.3.0")
+    (source (origin
+              (method git-fetch)
+              (uri (git-reference
+                    (url "https://github.com/hugelgupf/p9")
+                    (commit (string-append "v" version))))
+              (file-name (git-file-name name version))
+              (sha256
+               (base32
+                "1ylbqh4in95xbj1pmdnxk3rhz0956gqg1m8sbivl30lyr6cmzphb"))))
+    (build-system go-build-system)
+    (arguments
+     `(#:import-path "github.com/hugelgupf/p9/linux"
+       #:unpack-path "github.com/hugelgupf/p9"
+       #:tests? #f
+       #:go ,go-1.20))
+    (propagated-inputs `(("go-golang-org-x-sys" ,go-golang-org-x-sys)
+                         ("go-github-com-u-root-uio-ulog" ,go-github-com-u-root-uio-ulog)))
+    (home-page "https://github.com/hugelgupf/p9")
+    (synopsis "p9")
+    (description
+     "p9 is a Golang 9P2000.L client and server originally written for @code{gVisor}.
+p9 supports Windows, BSD, and Linux on most Go-available architectures.")
+    (license license:asl2.0)))
+
+(define-public go-github-com-hugelgupf-p9-internal
+  (package
+    (name "go-github-com-hugelgupf-p9-internal")
+    (version "0.3.0")
+    (source (origin
+              (method git-fetch)
+              (uri (git-reference
+                    (url "https://github.com/hugelgupf/p9")
+                    (commit (string-append "v" version))))
+              (file-name (git-file-name name version))
+              (sha256
+               (base32
+                "1ylbqh4in95xbj1pmdnxk3rhz0956gqg1m8sbivl30lyr6cmzphb"))))
+    (build-system go-build-system)
+    (arguments
+     `(#:import-path "github.com/hugelgupf/p9/internal"
+       #:unpack-path "github.com/hugelgupf/p9"
+       #:tests? #f
+       #:go ,go-1.20))
+    (propagated-inputs `(("go-golang-org-x-sys" ,go-golang-org-x-sys)
+                         ("go-github-com-u-root-uio-ulog" ,go-github-com-u-root-uio-ulog)))
+    (home-page "https://github.com/hugelgupf/p9")
+    (synopsis "p9")
+    (description
+     "p9 is a Golang 9P2000.L client and server originally written for @code{gVisor}.
+p9 supports Windows, BSD, and Linux on most Go-available architectures.")
+    (license license:asl2.0)))
+
+(define-public go-github-com-hugelgupf-p9-vecnet
+  (package
+    (name "go-github-com-hugelgupf-p9-vecnet")
+    (version "0.3.0")
+    (source (origin
+              (method git-fetch)
+              (uri (git-reference
+                    (url "https://github.com/hugelgupf/p9")
+                    (commit (string-append "v" version))))
+              (file-name (git-file-name name version))
+              (sha256
+               (base32
+                "1ylbqh4in95xbj1pmdnxk3rhz0956gqg1m8sbivl30lyr6cmzphb"))))
+    (build-system go-build-system)
+    (arguments
+     `(#:import-path "github.com/hugelgupf/p9/vecnet"
+       #:unpack-path "github.com/hugelgupf/p9"
+       #:tests? #f
+       #:go ,go-1.20))
+    (propagated-inputs `(("go-golang-org-x-sys" ,go-golang-org-x-sys)
+                         ("go-github-com-u-root-uio-ulog" ,go-github-com-u-root-uio-ulog)))
+    (home-page "https://github.com/hugelgupf/p9")
+    (synopsis "p9")
+    (description
+     "p9 is a Golang 9P2000.L client and server originally written for @code{gVisor}.
+p9 supports Windows, BSD, and Linux on most Go-available architectures.")
+    (license license:asl2.0)))
+
+(define-public go-github-com-hugelgupf-p9-p9
+  (package
+    (name "go-github-com-hugelgupf-p9-p9")
+    (version "0.3.0")
+    (source (origin
+              (method git-fetch)
+              (uri (git-reference
+                    (url "https://github.com/hugelgupf/p9")
+                    (commit (string-append "v" version))))
+              (file-name (git-file-name name version))
+              (sha256
+               (base32
+                "1ylbqh4in95xbj1pmdnxk3rhz0956gqg1m8sbivl30lyr6cmzphb"))))
+    (build-system go-build-system)
+    (arguments
+     `(#:import-path "github.com/hugelgupf/p9/p9"
+       #:unpack-path "github.com/hugelgupf/p9"
+       #:tests? #f
+       #:go ,go-1.20))
+    (propagated-inputs `(("go-golang-org-x-sys" ,go-golang-org-x-sys)
+                         ("go-github-com-u-root-uio-ulog" ,go-github-com-u-root-uio-ulog)))
+    (home-page "https://github.com/hugelgupf/p9")
+    (synopsis "p9")
+    (description
+     "p9 is a Golang 9P2000.L client and server originally written for @code{gVisor}.
+p9 supports Windows, BSD, and Linux on most Go-available architectures.")
+    (license license:asl2.0)))
+
+(define-public the-dam-org-f29p
+  (let ((revision "2")
+        (commit "7672790b8e7cacd68e187acafb9110d3c2abbb18"))
+    (package
+      (name "the-dam-org-f29p")
+      (version (git-version "20231130" revision commit))
+      (source (origin
+                (method git-fetch)
+                (uri (git-reference
+                      (url "git://the-dam.org/f29p")
+                      (commit commit)))
+                (file-name (git-file-name name version))
+                (sha256
+                 (base32
+                  "19q1y7yigaqlxw1aqqb395jn4036vf1l2zr60v930ziwfkkk4i56"))))
+      (build-system go-build-system)
+      (arguments
+       `(#:import-path "the-dam.org/f29p"
+         #:unpack-path "the-dam.org/f29p"
+         #:go ,go-1.20))
+    (propagated-inputs `(("go-bazil-org-fuse" ,go-bazil-org-fuse)
+                         ("go-github-com-hugelgupf-p9-p9" ,go-github-com-hugelgupf-p9-p9)
+                         ("go-github-com-hugelgupf-p9-internal" ,go-github-com-hugelgupf-p9-internal)
+                         ("go-github-com-hugelgupf-p9-vecnet" ,go-github-com-hugelgupf-p9-vecnet)
+                         ("go-github-com-hugelgupf-p9-p9" ,go-github-com-hugelgupf-p9-linux)))
+    (home-page "https://the-dam.org")
+    (synopsis "Fuse <-> 9P bridge")
+    (description
+     "In Linux' mount namespaces, one can only mount filesystems the devs have
+deemed 'safe'. As of 2023 v9fs is not one of those whereas fuse is. This is a
+fuse wrapper over 9P that will let you mount 9P filesystems in a mount
+namespace.")
+    (license license:agpl3+))))
