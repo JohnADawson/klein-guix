@@ -84,8 +84,7 @@
   "Return a copy of OS (an operating-system) modified in such a way that an
 openssh server is started, allowing root login with the given public key (in a
 file-like object)."
-  (.openssh
-   os
+  (add-service os openssh
    (permit-root-login 'prohibit-password)
    (password-authentication? #f)
    (x11-forwarding? #t)
@@ -141,7 +140,7 @@ file-like object)."
                      "/dev/sda2" "/dev/sda1"))
                  (type "ext4"))
                %base-file-systems)))
-      (.dhcp-client)))))
+      (add-service dhcp-client)))))
 
 (define (packages os . packages)
   "Return a copy of OS (an operating-system) edited in such a way that the given packages are globally available
@@ -233,8 +232,9 @@ to the system, even if the other fields of the user-group record differ."
 (define* (os/mkdir-p os path #:key mode (owner -1) (group -1))
   "Return a copy of OS (an operating system) in which there is a directory at
 PATH, optionally chmoded to MODE and/or chowned to OWNER."
-  (+activation
+  (extend-service
    os
+   activation
    (with-imported-modules '((guix build utils))
      #~(begin
          (use-modules (guix build utils))
@@ -255,8 +255,9 @@ optionally chmoded to MODE and/or chowned to OWNER.
 
 If the file already exists, its contents are left untouched, but it is chowned
 and chmoded."
-  (+activation
+  (extend-service
    os
+   activation
    (with-imported-modules '((guix build utils))
      #~(begin
          (use-modules (guix build utils))
@@ -290,11 +291,13 @@ with the given key file names or file-like objects as SSH public keys."
                                    groups))
         (home-directory (string-append "/home/" user))))
       (os/groups @ groups)
-      (+openssh (map (lambda (keyfile)
-                       `(,user ,(if (string? keyfile)
-                                   (local-file keyfile)
-                                   keyfile)))
-                     keys))))
+      (extend-service
+       openssh
+       (map (lambda (keyfile)
+              `(,user ,(if (string? keyfile)
+                           (local-file keyfile)
+                           keyfile)))
+            keys))))
 
 (define* (http-reverse-proxy os #:key 
                              (from-host "localhost")
@@ -304,8 +307,9 @@ with the given key file names or file-like objects as SSH public keys."
                              (raw-content '())
                              (loc-conf-strings '()))
   "Return a copy of OS (an operating-system) edited in such a way that nginx is reverse-proxying the connections it receives at FROM-HOST:FROM-PORT to TO-HOST:TO-PORT."
-  (+nginx
+  (extend-service
    os
+   nginx
    (list
     (nginx-server-configuration
      (listen `(,(format #f "~a" from-port)))
@@ -339,8 +343,9 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
         (privkey-path
          (or privkey-path
              (string-append "/etc/ssl/private" from-host "/privkey.pem"))))
-    (+nginx
+    (extend-service
      os
+     nginx
      (list (nginx-server-configuration
             (listen `(,(format #f "~a ssl" from-port)))
             (server-name `(,from-host))
@@ -367,7 +372,8 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
   "Return a copy of OS (an operating-system) edited in such a way that nginx is serving static content from TO-DIR on FROM-HOST:FROM-PORT."
   (->
    os
-   (+nginx
+   (extend-service
+    nginx
     (list (nginx-server-configuration
            (listen `(,(format #f "~a" from-port)))
            (server-name `(,from-host))
@@ -404,7 +410,8 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
              (string-append "/etc/ssl/private" from-host "/privkey.pem"))))
     (->
      os
-     (+nginx
+     (extend-service
+      nginx
       (list (nginx-server-configuration
              (listen `(,(format #f "~a ssl" from-port)))
              (server-name `(,from-host))
@@ -430,8 +437,9 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                  (privkey-path #f)
                  (port 64738))
   "Return a copy of OS (an operating-system) edited in such a way that a mumble server is running."
-  (.mumble-server
+  (add-service
    os
+   mumble-server
    (welcome-text welcome)
    (port port)
    (server-password password)
@@ -450,14 +458,15 @@ its setuid (and optionally its setgid) bit set."
   ;; https://issues.guix.gnu.org/63904
   ;; which should be solved once this
   ;; https://issues.guix.gnu.org/62726
-  ;; is merged, at which point we may fall back to +setuid-program
+  ;; is merged, at which point we may fall back to extend-service setuid-program
   ;; with the caveat that the target keyword argument of this function
   ;; is not available in upstream's setuid machinery yet.
-  (let ([provides (*-append "setuid-program-" (format #f "~a" %setuid-nb))])
+  (let ([provides (string->symbol (string-append "setuid-program-" (format #f "~a" %setuid-nb)))])
     (set! %setuid-nb (+ 1 %setuid-nb))
     ;(format #t "program is ~a, target is ~a, setuid nb is now ~a, provides is ~a~%" program target %setuid-nb provides)
-    (+shepherd-root
+    (extend-service
      os
+     shepherd-root
      (with-imported-modules (source-module-closure
                              '((guix build utils)))
        (list (shepherd-service
@@ -549,7 +558,7 @@ used to access git repositories on the os through ssh."
                     #:mode #o570
                     #:owner "git"
                     #:group "users")
-        (~openssh
+        (modify-service openssh
          (password-authentication? #f)
          (allow-empty-passwords? #t)
          (extra-content "
@@ -565,7 +574,8 @@ Match User git
         ;; As a workaround for this bug: https://issues.guix.gnu.org/64648 we
         ;; provide anonymou git:// access as well, for all repos in /srv/git.
         ;; This is far from ideal. I would like to use SSH only.
-        (+shepherd-root
+        (extend-service
+         shepherd-root
          (list (shepherd-service
                 (documentation "Run the git-daemon.")
                 (requirement '(networking))
