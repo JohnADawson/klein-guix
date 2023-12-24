@@ -33,6 +33,8 @@
             openssh-root-key
             packages
             http-reverse-proxy
+            %cert-fullchain
+            %cert-privkey
             https-reverse-proxy
             http-static-content
             https-static-content
@@ -332,6 +334,11 @@ TO-HOST:TO-PORT."
                 ,@loc-conf-strings)))))
      (raw-content raw-content)))))
 
+;; %cert-* functions allow for the users to parametrize the places
+;; where the ssl files are, without having to pass them as arguments everywhere
+(define %cert-fullchain (make-parameter #f))
+(define %cert-privkey (make-parameter #f))
+
 (define* (https-reverse-proxy os #:key
                               from-host
                               (fullchain-path #f)
@@ -341,15 +348,29 @@ TO-HOST:TO-PORT."
                               (to-port 8000)
                               (raw-content '())
                               (loc-conf-strings '()))
-  "Return a copy of OS (an operating-system) edited in such a way that nginx is reverse-proxying the https connections it receives at FROM-HOST:FROM-PORT to TO-HOST:TO-PORT.
+  "Return a copy of OS (an operating-system) edited in such a way that nginx is
+reverse-proxying the https connections it receives at FROM-HOST:FROM-PORT to
+TO-HOST:TO-PORT.
 
-Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/certs/FROM-HOST/fullchain.pem and /etc/ssl/private/FROM-HOST/privkey.pem, respectively."
-  (let ((fullchain-path
-         (or fullchain-path
-             (string-append "/etc/ssl/certs/" from-host "/fullchain.pem")))
-        (privkey-path
-         (or privkey-path
-             (string-append "/etc/ssl/private" from-host "/privkey.pem"))))
+Unless specified otherwise, ssl certs and key files are looked for in
+/etc/ssl/certs/FROM-HOST/fullchain.cer and
+/etc/ssl/private/FROM-HOST/privkey.pem, respectively.
+
+The path can be passed as strings, or as functions of the domain name that
+should return a string, or via the %cert-fullchain or %cert-privkey
+functions."
+  (let ([fullchain-path
+         (cond
+          [(string? fullchain-path) fullchain-path]
+          [(procedure? fullchain-path) (fullchain-path from-host)]
+          [(%cert-fullchain) ((%cert-fullchain) from-host)]
+          [else (string-append "/etc/ssl/certs/" from-host "/fullchain.cer")])]
+        [privkey-path
+         (cond
+          [(string? privkey-path) privkey-path]
+          [(procedure? privkey-path) (privkey-path from-host)]
+          [(%cert-privkey) ((%cert-privkey) from-host)]
+          [else (string-append "/etc/ssl/certs/" from-host "/privkey.pem")])])
     (extend-service
      os
      nginx
@@ -406,15 +427,28 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
                               (allow-dir-listing #f)
                               (raw-content '())
                               (loc-conf-strings '()))
-  "Return a copy of OS (an operating-system) edited in such a way that nginx is serving static content from TO-DIR on FROM-HOST:FROM-PORT.
+  "Return a copy of OS (an operating-system) edited in such a way that nginx is
+serving static content from TO-DIR on FROM-HOST:FROM-PORT.
 
-Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/certs/FROM-HOST/fullchain.pem and /etc/ssl/private/FROM-HOST/privkey.pem, respectively."
-  (let ((fullchain-path
-         (or fullchain-path
-             (string-append "/etc/ssl/certs/" from-host "/fullchain.pem")))
-        (privkey-path
-         (or privkey-path
-             (string-append "/etc/ssl/private" from-host "/privkey.pem"))))
+Unless specified otherwise, ssl certs and key files are looked for in
+/etc/ssl/certs/FROM-HOST/fullchain.cer and
+/etc/ssl/private/FROM-HOST/privkey.pem, respectively.
+
+The path can be passed as strings, or as functions of the domain name that
+should return a string, or via the %cert-fullchain or %cert-privkey
+functions."
+  (let ([fullchain-path
+         (cond
+          [(string? fullchain-path) fullchain-path]
+          [(procedure? fullchain-path) (fullchain-path from-host)]
+          [(%cert-fullchain) ((%cert-fullchain) from-host)]
+          [else (string-append "/etc/ssl/certs/" from-host "/fullchain.cer")])]
+        [privkey-path
+         (cond
+          [(string? privkey-path) privkey-path]
+          [(procedure? privkey-path) (privkey-path from-host)]
+          [(%cert-privkey) ((%cert-privkey) from-host)]
+          [else (string-append "/etc/ssl/certs/" from-host "/privkey.pem")])])
     (->
      os
      (extend-service
@@ -440,18 +474,40 @@ Unless specified otherwise, ssl certs and key files are looked for in /etc/ssl/c
 (define* (mumble os #:key
                  (welcome "Mumble Mumble")
                  (password "hunter2")
+                 (domain #f)
                  (fullchain-path #f)
                  (privkey-path #f)
                  (port 64738))
-  "Return a copy of OS (an operating-system) edited in such a way that a mumble server is running."
-  (add-service
-   os
-   mumble-server
-   (welcome-text welcome)
-   (port port)
-   (server-password password)
-   (ssl-cert fullchain-path)
-   (ssl-key privkey-path)))
+  " Return a copy of OS (an operating-system) edited in such a way that a mumble
+server is running.
+
+Unless specified otherwise, ssl certs and key files are looked for in
+/etc/ssl/certs/FROM-HOST/fullchain.cer and
+/etc/ssl/private/FROM-HOST/privkey.pem, respectively.
+
+The path can be passed as strings, or as functions of the domain name that
+should return a string, or via the %cert-fullchain or %cert-privkey
+functions."
+  (let ([fullchain-path
+         (cond
+          [(string? fullchain-path) fullchain-path]
+          [(procedure? fullchain-path) (fullchain-path domain)]
+          [(%cert-fullchain) ((%cert-fullchain) domain)]
+          [else (string-append "/etc/ssl/certs/" domain "/fullchain.cer")])]
+        [privkey-path
+         (cond
+          [(string? privkey-path) privkey-path]
+          [(procedure? privkey-path) (privkey-path domain)]
+          [(%cert-privkey) ((%cert-privkey) domain)]
+          [else (string-append "/etc/ssl/certs/" domain "/privkey.pem")])])
+    (add-service
+     os
+     mumble-server
+     (welcome-text welcome)
+     (port port)
+     (server-password password)
+     (ssl-cert fullchain-path)
+     (ssl-key privkey-path))))
 
 (define %setuid-nb 0)
 ;; Dirty hack to have os/setuid register a different symbol for each setuid service it adds
