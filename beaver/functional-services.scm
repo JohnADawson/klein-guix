@@ -1,11 +1,12 @@
 (define-module (beaver functional-services)
    #:use-module (gnu system)
    #:use-module (gnu services)
-   #:export (add-service extend-service modify-service remove-service))
+   #:export (add-service extend-service modify-service remove-service
+                         service-configuration))
 
 (define syntax->string (compose symbol->string syntax->datum))
 
-(define (service-configuration stx service)
+(define (service-configuration-stx stx service)
   "Return the syntax one can use to refer to xxx-configuration for the given
 service"
   (datum->syntax stx (string->symbol
@@ -44,7 +45,7 @@ service"
       [(_ os service-name forms ...)
        (with-syntax
         ([service-type (service-type stx #'service-name)]
-         [service-configuration (service-configuration stx #'service-name)])
+         [service-configuration (service-configuration-stx stx #'service-name)])
         #'(begin
             ((lambda (x)  ;; Wrapping in a lambda for the same reasons as above
                (operating-system
@@ -74,13 +75,46 @@ service"
                    (operating-system-user-services x)))))
              os)))])))
 
-(define-syntax modify-service
+(define-syntax service-configuration
   (lambda (stx)
     (syntax-case stx ()
+      [(_ os service-name)
+       (with-syntax
+        ([service-type (service-type stx #'service-name)])
+        #'(begin
+            ((lambda (x)
+               (service-value
+                (car
+                 (filter
+                  (lambda (service)
+                    (eq? (service-kind service) service-type))
+                  (operating-system-user-services x)))))
+             os)))])))
+
+(define-syntax modify-service
+  (lambda (stx)
+    (syntax-case stx (=>)
+      [(_ os service-name conf-var => forms ...)
+       (with-syntax
+        ([service-type (service-type stx #'service-name)]
+         [service-configuration-stx (service-configuration-stx stx #'service-name)])
+        #'(begin
+            ((lambda (x)
+               (let ([conf-var (service-configuration x service-name)])
+                 (operating-system
+                   (inherit x)
+                   (services
+                    (modify-services (operating-system-user-services x)
+                      (service-type
+                       config =>
+                       (service-configuration-stx
+                        (inherit config)
+                        forms ...)))))))
+             os)))]
       [(_ os service-name forms ...)
        (with-syntax
         ([service-type (service-type stx #'service-name)]
-         [service-configuration (service-configuration stx #'service-name)])
+         [service-configuration (service-configuration-stx stx #'service-name)])
         #'(begin
             ((lambda (x)
                (operating-system
@@ -92,7 +126,8 @@ service"
                      (service-configuration
                       (inherit config)
                       forms ...))))))
-             os)))])))
+             os)))]
+       )))
 
 (define-syntax remove-service
   (lambda (stx)
