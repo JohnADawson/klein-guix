@@ -311,7 +311,9 @@ with the given key file names or file-like objects as SSH public keys."
                              (to-port 8000)
                              (raw-content '())
                              (loc-conf-strings '()))
-  "Return a copy of OS (an operating-system) edited in such a way that nginx is reverse-proxying the connections it receives at FROM-HOST:FROM-PORT to TO-HOST:TO-PORT."
+  "Return a copy of OS (an operating-system) edited in such a way that nginx is
+reverse-proxying the connections it receives at FROM-HOST:FROM-PORT to
+TO-HOST:TO-PORT."
   (extend-service
    os
    nginx
