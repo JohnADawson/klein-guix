@@ -677,22 +677,20 @@ files is edited to let root impersonate any group."
 (define (os/9mount os)
    "Return a copy of OS (an operating-system) edited in such a way that the
 9mount tool suite is installed, which implies it is setuid root."
-   (operating-system
-     (inherit
-      (-> os
-          (packages 9mount)
-          (os/setuid (file-append 9mount "/bin/9mount")
-                     #:mode #o555
-                     #:owner "root"
-                     #:group "users")
-          (os/setuid (file-append 9mount "/bin/9bind")
-                     #:mode #o555
-                     #:owner "root"
-                     #:group "users")
-          (os/setuid (file-append 9mount "/bin/9umount")
-                     #:mode #o555
-                     #:owner "root"
-                     #:group "users")))))
+   (-> os
+       (packages 9mount)
+       (os/setuid (file-append 9mount "/bin/9mount")
+                  #:mode #o555
+                  #:owner "root"
+                  #:group "users")
+       (os/setuid (file-append 9mount "/bin/9bind")
+                  #:mode #o555
+                  #:owner "root"
+                  #:group "users")
+       (os/setuid (file-append 9mount "/bin/9umount")
+                  #:mode #o555
+                  #:owner "root"
+                  #:group "users")))
 
 (define (os/mount.9p os)
    "Return a copy of OS (an operating-system) edited in such a way that the
