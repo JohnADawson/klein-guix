@@ -28,6 +28,7 @@
   #:use-module (beaver packages plan9)
   #:use-module (beaver packages unix)
   #:export (minimal-container
+            very-minimal-container
             minimal-ovh
             openssh-root-key
             packages
@@ -79,6 +80,10 @@
     ((_ x (form more ...)) (form x more ...))
     ((_ x form) (form x))
     ((_ x form more ...) (-> (-> x form) more ...))))
+
+(define very-minimal-container
+  (-> minimal-container
+      (remove-service guix)))
 
 (define (openssh-root-key os pubkeyfile)
   "Return a copy of OS (an operating-system) modified in such a way that an
