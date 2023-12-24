@@ -54,6 +54,7 @@
             os/permaudit
             os/9mount
             os/mount.9p
+            join-the-tilde-club
             ->
             ))
 
@@ -704,3 +705,26 @@ mount.9p wrapper is installed, which implies it is setuid root."
                      #:mode #o555
                      #:owner "root"
                      #:group "users")))))
+
+(define* (join-the-tilde-club os #:key
+                              (users #f)
+                              (group #f)
+                              (domain "the-dam.org"))
+  "Create, for each of the given users (or all users in the given group), a
+~user dir in /srv/DOMAIN/, with the correct permission for them to share stuff
+with the world in it.
+
+It is assumed that a http(s)-static-content already exists that serves
+/srv/DOMAIN to the world."
+  (let ([users (if users users (users-in-group os group))])
+    (let rec ((u users)
+              (os os))
+      (if (null? u)
+          ;; End of recursion, return os
+          os
+          ;; Create the user's dir and carry on
+          (rec (cdr u)
+               (os/mkdir-p os
+                           (string-append "/srv/" domain "/~" (car u))
+                           #:mode #o755 #:owner (car u) #:group "nginx"))))))
+
