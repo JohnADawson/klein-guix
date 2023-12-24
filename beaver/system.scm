@@ -12,6 +12,7 @@
   #:use-module (gnu services ssh)
   #:use-module (gnu services networking)
   #:use-module (gnu services telephony)
+  #:use-module (gnu services sysctl)
   #:use-module (gnu bootloader)
   #:use-module (gnu bootloader grub)
   #:use-module (gnu system file-systems)
@@ -24,6 +25,8 @@
   #:use-module (srfi srfi-9)
   #:use-module (srfi srfi-9 gnu)
   #:use-module (ice-9 match)
+  #:use-module (gcrypt hash)
+  #:use-module (rnrs bytevectors)
   #:use-module (beaver functional-services)
   #:use-module (beaver packages plan9)
   #:use-module (beaver packages unix)
@@ -55,6 +58,7 @@
             os/9mount
             os/mount.9p
             join-the-tilde-club
+            os/listen
             ->
             ))
 
@@ -725,4 +729,264 @@ It is assumed that a http(s)-static-content already exists that serves
                (os/mkdir-p os
                            (string-append "/srv/" domain "/~" (car u))
                            #:mode #o755 #:owner (car u) #:group "nginx"))))))
+
+(define (create-or-chmod-listen-scripts-and-dirs os mappings)
+  "Extend the activation service in the operating system configuration OS by
+creating or modifying the:
+  - listen scripts in the /srv/listen directory,
+  - the runtime dirs in /run/listen,
+  - the log dirs in /var/log/listen.
+
+Each script or dir corresponds to a TCP port from tcp0 to tcp65535.
+
+  The function takes two parameters:
+  - os: The operating system configuration object,
+  - mappings: A list of user-to-port mappings. Each mapping is a pair
+    where the first element is a username, and the second element is
+    the starting port number of the range attributed to the user in the
+    first element.
+
+  For example, a mapping of ((\"root\" 0) (\"alice\" 2048) (\"root\" 10000))
+would mean that ports 2048-9999 inclusive belong to alice, and all the others
+belong to root.
+
+  If a listen script or dir already exists, it is chowned without being
+recreated, preserving its contents. The function ensures that each TCP port
+has a corresponding listen script with the correct ownership and permissions,
+as defined by the provided mappings."
+  (extend-service
+     os
+     activation
+     (with-imported-modules '((guix build utils)
+                              (ice-9 match))
+       #~(begin
+           (use-modules (guix build utils)
+                        (ice-9 match))
+           (define (expand-mappings mappings)
+  "Generate a detailed list of port-to-user mappings, covering the entire range
+from tcp0 to tcp65535."
+             (let rec ((m (sort mappings (lambda (a b) (< (cadr a) (cadr b)))))
+                       ;; The recursive function below assumes the ports are strictly increasing
+                       (current-user "root")
+                       (current-index 0)
+                       (current-expanded-mappings '()))
+               (cond
+                ;; End of recursion, return the result
+                ((= current-index 10000) (reverse current-expanded-mappings))
+                ;; Most common recursion case:
+                ;; add the current mapping to the extended mappings,
+                ;; and increase the index
+                ((or
+                  (null? m)
+                  (< current-index (cadar m)))
+                 (rec m current-user (+ 1 current-index)
+                      (cons (list current-user current-index) current-expanded-mappings)))
+                ;; Reached a boundary: change the current-user, remove the pair from m,
+                ;; and call oneself again on the same index
+                ((= current-index (cadar m))
+                 (rec (cdr m) (caar m) current-index current-expanded-mappings)))))
+
+           (for-each (match-lambda
+                      ((user port)
+                       (let ((script-path (string-append "/srv/listen/tcp"     (number->string port)))
+                             (run-path    (string-append "/run/listen/tcp"     (number->string port)))
+                             (log-path    (string-append "/var/log/listen/tcp" (number->string port)))
+                             (user-id    (vector-ref (getpw user)     2))
+                             (listen-gid (vector-ref (getgr "listen") 2)))
+                         (when (= 0 (modulo port 10000))
+                           (format #t "Creating script and dir for port ~a~%" port))
+                         (unless (stat script-path #f)
+                           (mknod script-path 'regular #o644 0))
+                         (chown script-path user-id 0)
+                         (mkdir-p run-path)
+                         (chown run-path user-id listen-gid)
+                         (chmod run-path #o770)
+                         (mkdir-p log-path)
+                         (chown log-path user-id listen-gid)
+                         (chmod log-path #o770))))
+                     (expand-mappings (quote #$mappings)))))))
+
+(define (username->u16 username)
+  "Return a 16 bit unsigned integer from the last two bytes of the sha256 of
+username."
+  (let* ((hash (sha256 (string->utf8 username)))
+         (hash-length (bytevector-length hash)))
+    (bytevector-u16-ref hash (- hash-length 2) 'big)))
+
+(define (share-ports-fairly user-list)
+  "Return a port mapping, attributing the start port for each username according
+to its hash, constrained in the range 2048-49151.
+
+The mapping is a list of pairs, where each pair consists of a username and the
+corresponding starting port number.
+
+There is a bias towards the first 18431 (or 18432, I'm too lazy to work it out
+properly) ports of the range, because we use the modulo to convert a 16bit
+random number (the hash), into a number from 0 to 47104."
+  (let* ((port-range-start 2048)
+         (port-range-end 49151)  ; inclusive
+         (range-size (+ (- port-range-end port-range-start) 1)))
+
+    (define (username->port username)
+      (+ port-range-start (modulo (username->u16 username) range-size)))
+
+    (map (lambda (user) (list user (username->port user))) user-list)))
+
+(define (group-name->gid os group-name)
+  "Return the GID for a given GROUP-NAME in the operating-system configuration
+OS."
+  (let ((groups (operating-system-groups os)))
+    (let loop ((groups groups))
+      (if (null? groups)
+          #f  ; Group not found
+          (let ((group (car groups)))
+            (if (string=? (user-group-name group) group-name)
+                (user-group-id group)
+                (loop (cdr groups))))))))
+
+(define (users-in-group os group-name)
+  "Return a list of usernames from the operating-system configuration OS who
+belong to the group GROUP-NAME."
+  (let* ((gid (group-name->gid os group-name))
+         (users (operating-system-users os)))
+    ;(format #t "Users in group ~a (~a) among ~a ~%" group-name gid users)
+    (map user-account-name
+         (filter (lambda (user)
+                   (let ((group (user-account-group user))
+                         (groups (user-account-supplementary-groups user)))
+                     (or
+                      (and (number? group) (number? gid) (= group gid))
+                      (and (string? group) (string= group group-name))
+                      (member group-name groups))))
+                 users))))
+
+(define* (nginx-to-listen-reverse-proxy os mappings #:key (toplevel "the-dam.org"))
+  "Extend the given os' nginx configuration to redirect from subdomains to
+portnumbers, according to mappings.
+
+ mappins is a list of user-to-port mappings. Each mapping is a pair where the
+first element is a username, and the second element is the starting port
+number of the range attributed to the user in the first element.
+
+This function calls https-reverse-proxy under the hood, without passing any
+arguments about ssl files' location. They will therefore be determined by the
+%cert-* paramaters, or fall back to default values."
+  (let rec ((m mappings)
+            (os os))
+    (if (null? m)
+        ;; End of recursion, return os
+        os
+        ;; Add an nginx redirection and carry on
+        (rec (cdr m)
+             (https-reverse-proxy
+              os
+              #:from-host (string-append (caar m) "." toplevel)
+              #:to-port (cadar m))))))
+
+
+(define (create-service-aliases os)
+  "Extend the activation service in the operating system configuration OS by
+creating aliases between service names and tcpXXXX scripts in /srv/listen.
+
+For example, /srv/listen/finger will link to /srv/listen/tcp79.
+
+The mapping between port numbers and protocol names are taken from net-base's
+/etc/services file, itself derived from IANA.
+
+Only the mappings for ports below 1024 are considered."
+  (extend-service
+     os
+     activation
+     (with-imported-modules '((guix build utils)
+                              (ice-9 rdelim)
+                              (ice-9 textual-ports)
+                              (srfi srfi-34))
+       #~(begin
+           (use-modules (guix build utils)
+                        (ice-9 rdelim)
+                        (ice-9 textual-ports)
+                        (srfi srfi-34))
+           (define (read-lines port)
+             "Why is this not part of some standard library ? Scheme is cool, but
+I wish it included more batteries."
+             (let loop ((line (read-line port))
+                        (lines '()))
+               (if (eof-object? line)
+                   (reverse lines)
+                   (loop (read-line port) (cons line lines)))))
+           (let* ((etc/services #$(file-append net-base "/etc/services"))
+                  (lines (call-with-input-file etc/services read-lines)))
+             (for-each
+              (lambda (line)
+                (guard (ex (else #f))
+                  ;; Exception handler does nothing, the majority of lines will generate an error
+                  (let* ((trimmed-line (string-trim line))
+                         (parts (string-tokenize trimmed-line))
+                         (service-name (car parts))
+                         (port-protocol (cadr parts))
+                         (port (string->number (car (string-split port-protocol #\/)))))
+                    (when (< port 1024)
+                      (let ((target (string-append "/srv/listen/tcp" (number->string port)))
+                            (link-name (string-append "/srv/listen/" service-name)))
+                        ;;(format #t "Linking ~a -> ~a ~%" link-name target)
+                        (symlink target link-name))))))
+              lines))))))
+
+(define (listen-shepherd os)
+  "Return a copy of OS, adding a shepherd service that launches the listen script at boot.
+
+The script is run in a container."
+  (extend-service
+   os
+   shepherd-root
+   (list (shepherd-service
+          (documentation "Run the git-daemon.")
+          ;(requirement '(networking))
+          (requirement '(guix-daemon))
+          (provision '(listen))
+          (start #~(make-forkexec-constructor
+                    (list #$(file-append
+                             listen
+                             "/bin/listen"))
+                    #:user "listen"
+                    #:group "listen"
+                    #:log-file "/var/log/listen/listen.log"))
+          (stop #~(make-kill-destructor))))))
+  ;; guix shell --container --no-cwd --network --emulate-fhs --nesting socat
+  ;; coreutils findutils diffutils bash util-linux-with-udev inotify-tools
+  ;; --expose=srv=/srv --share=run=/run --share=/run/9p --share=log=/var/log
+
+(define* (os/listen os #:key (domain "the-dam.org"))
+  "Return a copy of OS (an operating-system) edited in such a way that the listen
+daemon starts at boot, monitoring the /srv/listen/ directory for service scripts to launch."
+  (-> os
+      (packages listen go-github-com-hugelgupf-p9-cmd-p9ufs the-dam-org-f29p)
+      (groups "listen")
+      (nobody-like-user "listen")
+      (os/mkdir-p "/srv/listen"     #:mode #o755 #:owner "root"   #:group "root")
+      (os/mkdir-p "/var/log/listen" #:mode #o755 #:owner "listen" #:group "users")
+      (os/mkdir-p "/run/listen"     #:mode #o755 #:owner "listen" #:group "users")
+      (create-or-chmod-listen-scripts-and-dirs
+       (append
+        (share-ports-fairly (users-in-group os "users"))
+        (list '("root" 49152))))
+      (modify-service
+       sysctl
+       config => (settings (append
+                            (sysctl-configuration-settings config)
+                            ;; Moving the ephemeral ports range away from its default 32768-60999
+                            '(("net.ipv4.ip_local_port_range" . "49152 65535")
+                              ;; Privilege ALL THE PORTS
+                              ("net.ipv4.ip_unprivileged_port_start" . "49152")))))
+      ;; Redirect from https://user.domain to the first port of the user's range
+      (nginx-to-listen-reverse-proxy
+       (share-ports-fairly (users-in-group os "users"))
+       #:toplevel domain)
+      (create-service-aliases)
+      (listen-shepherd)
+
+;; Shepherd service
+      ))
+
+
 
