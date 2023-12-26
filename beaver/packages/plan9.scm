@@ -538,7 +538,7 @@ namespace.")
 
 (define-public listen
  (let ((revision "1")
-        (commit "b0a693590e7944bd79b67da7f4da911751f18dd1"))
+        (commit "345f7d788b5945485e01814c5f191020a28d1df4"))
     (package
       (name "listen")
       (version (git-version "20231214" revision commit))
@@ -550,7 +550,7 @@ namespace.")
                 (file-name (git-file-name name version))
                 (sha256
                  (base32
-                  "1wl6s8my8qhk13vr5c9iap02mmzx2z94nj9x2s2cjrymg9s3vc6p"))))
+                  "14f91hpi2zs7585wqk6b5amdsv18g98yswagmpimyw3559hcljf0"))))
       (build-system gnu-build-system)
       (arguments
        `(#:tests? #f                    ; no tests
