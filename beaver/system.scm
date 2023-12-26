@@ -210,7 +210,7 @@ If a user of same name already exist on the system, nothing is done."
       os
       (users os (user-account
                  (name username)
-                 (group "nogroup")
+                 (group username)
                  (home-directory home)
                  (shell (file-append shadow "/sbin/nologin"))))))
 
