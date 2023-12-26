@@ -197,7 +197,7 @@ to the system, even if the other fields of the user-account record differ."
                    users))
       (operating-system-users os)))))
 
-(define* (nobody-like-user os username)
+(define* (nobody-like-user os username #:key (home "/var/empty"))
   "Return a copy of OS (an operating-system) edited in such a way that a user
 named username exists on the system.
 
@@ -211,7 +211,7 @@ If a user of same name already exist on the system, nothing is done."
       (users os (user-account
                  (name username)
                  (group "nogroup")
-                 (home-directory "/var/empty")
+                 (home-directory home)
                  (shell (file-append shadow "/sbin/nologin"))))))
 
 (define* (groups os #:rest groups)
@@ -962,7 +962,7 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
   (-> os
       (packages listen go-github-com-hugelgupf-p9-cmd-p9ufs the-dam-org-f29p)
       (groups "listen")
-      (nobody-like-user "listen")
+      (nobody-like-user "listen" #:home "/run/listen/")
       (os/mkdir-p "/srv/listen"     #:mode #o755 #:owner "root"   #:group "root")
       (os/mkdir-p "/var/log/listen" #:mode #o755 #:owner "listen" #:group "users")
       (os/mkdir-p "/run/listen"     #:mode #o755 #:owner "listen" #:group "users")
