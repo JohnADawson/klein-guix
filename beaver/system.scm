@@ -772,7 +772,7 @@ from tcp0 to tcp65535."
                        (current-expanded-mappings '()))
                (cond
                 ;; End of recursion, return the result
-                ((= current-index 10000) (reverse current-expanded-mappings))
+                ((= current-index 65536) (reverse current-expanded-mappings))
                 ;; Most common recursion case:
                 ;; add the current mapping to the extended mappings,
                 ;; and increase the index
