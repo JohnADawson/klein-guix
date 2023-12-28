@@ -19,6 +19,7 @@
   #:use-module (gnu system shadow)
   #:use-module (gnu system setuid)
   #:use-module (gnu packages tls)
+  #:use-module (gnu packages linux)
   #:use-module (gnu packages admin)
   #:use-module (gnu packages version-control)
   #:use-module (srfi srfi-1)
@@ -49,6 +50,7 @@
             nobody-like-user
             ssh-user
             os/setuid
+            os/setcap
             suc-private-channel
             suc-public-channel
             suc-dropbox-channel
@@ -520,7 +522,7 @@ functions."
 (define* (os/setuid os program #:key (mode #o555) (owner 0) (group 0)
                     (setuid? #t) (setgid? #f) (target #f))
   "Return a copy os OS (an operating system) in which the given PROGRAM is
-copied to %SETUID-DIRECTORY owned by OWNER:GROUP, with base mode MODE and has
+copied to /run/setuid-programs owned by OWNER:GROUP, with base mode MODE and has
 its setuid (and optionally its setgid) bit set."
   ;; FIXME The whole setuid machinery is duplicated here, because of this bug
   ;; https://issues.guix.gnu.org/63904
@@ -558,6 +560,39 @@ its setuid (and optionally its setgid) bit set."
                            (copy-file #$program target)
                            (chown target owner group)
                            (chmod target mode))))))))))
+
+(define* (os/setcap os program capstring #:key (mode #o555) (owner 0) (group 0)
+                    (target #f))
+  "Return a copy os OS (an operating system) in which the given PROGRAM is
+copied to /run/setuid-programs owned by OWNER:GROUP, with mode MODE and has
+setcap CAPSTRING run on it.
+This is very similar to what is done in os/setuid."
+  (let ([provides (string->symbol (string-append "setcap-program-" (format #f "~a" %setuid-nb)))])
+    (set! %setuid-nb (+ 1 %setuid-nb))
+    (extend-service
+     os
+     shepherd-root
+     (with-imported-modules (source-module-closure
+                             '((guix build utils)))
+       (list (shepherd-service
+              (documentation (format #f "setcap ~a" %setuid-nb))
+              (provision `(,provides))
+              (requirement '(file-systems))
+              (one-shot? #t)
+              (modules '((guix build utils)))
+              (start #~(lambda ()
+                         (let ([target (string-append "/run/setuid-programs"
+                                                      "/" (if #$target #$target (basename #$program)))]
+                               [owner (if (string? #$owner)
+                                          (vector-ref (getpw #$owner) 2)
+                                          #$owner)] ;; Assume numeric uid
+                               [group (if (string? #$group)
+                                          (vector-ref (getgr #$group) 2)
+                                          #$group)]) ;; Assume numeric gid
+                           (copy-file #$program target)
+                           (chown target owner group)
+                           (chmod target #$mode)
+                           (invoke (string-append #+libcap "/sbin/setcap") #$capstring target))))))))))
 
 
   (define* (suc-private-channel os group name)
