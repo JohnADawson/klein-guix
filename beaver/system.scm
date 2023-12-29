@@ -981,7 +981,8 @@ The script is run in a container."
           (provision '(listen))
           (start #~(make-forkexec-constructor
                     (list "/run/setuid-binaries/with-cap-bind"
-                          #$(file-append listen "/bin/listen"))
+                          ;;#$(file-append listen "/bin/listen"))
+                          "/run/listentmpscript")
                     #:user "listen"
                     #:group "listen"
                     #:pid-file "/run/listen/listen.pid"
