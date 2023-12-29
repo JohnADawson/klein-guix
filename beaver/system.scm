@@ -984,6 +984,7 @@ The script is run in a container."
                           #$(file-append listen "/bin/listen"))
                     #:user "listen"
                     #:group "listen"
+                    #:pid-file "/run/listen/listen.pid"
                     #:log-file "/var/log/listen/listen.log"))
           (stop #~(make-kill-destructor))))))
   ;; guix shell --container --no-cwd --network --emulate-fhs --nesting socat

@@ -538,8 +538,8 @@ namespace.")
     (license license:agpl3+))))
 
 (define-public listen
- (let ((revision "4")
-       (commit "6af868c57b9d99478d324d1db422e09d99b05013"))
+ (let ((revision "5")
+       (commit "81b8f689f59bccfcf58f8ef77885a91b7bb0d85b"))
    (package
      (name "listen")
      (version (git-version "20231214" revision commit))
@@ -551,7 +551,7 @@ namespace.")
                (file-name (git-file-name name version))
                (sha256
                 (base32
-                 "0bhw7h8cy7r3p6pfmj18g5m1i0p6m47mvakgah8g4x7vhzzpbb4l"))))
+                 "0ahvl3lifa8il22yaf315gjabz2r3yrw2q2dzhphxpcfailhfp3n"))))
      (build-system gnu-build-system)
      (arguments
       `(#:tests? #f                    ; no tests
