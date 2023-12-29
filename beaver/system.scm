@@ -980,9 +980,8 @@ The script is run in a container."
           (requirement '(guix-daemon))
           (provision '(listen))
           (start #~(make-forkexec-constructor
-                    (list #$(file-append
-                             listen
-                             "/bin/listen"))
+                    (list #$(file-append listen "/bin/with-cap-bind")
+                          #$(file-append listen "/bin/listen"))
                     #:user "listen"
                     #:group "listen"
                     #:log-file "/var/log/listen/listen.log"))
@@ -1013,15 +1012,18 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
                             '(("net.ipv4.ip_local_port_range" . "49152 65535")
                               ;; Privilege ALL THE PORTS
                               ("net.ipv4.ip_unprivileged_port_start" . "49152")))))
+      ;; Grant privileged-port-binding capabilities to a wrapper owned and
+      ;; executable only the listen user
+      (os/setcap (file-append listen "/bin/with-cap-bind")
+                 "cap_net_bind_service=+epi"
+                 #:mode #o500
+                 #:owner "listen"
+                 #:group "listen")
       ;; Redirect from https://user.domain to the first port of the user's range
       (nginx-to-listen-reverse-proxy
        (share-ports-fairly (users-in-group os "users"))
        #:toplevel domain)
       (create-service-aliases)
+      ;; Shepherd service
       (listen-shepherd)
-
-;; Shepherd service
       ))
-
-
-
