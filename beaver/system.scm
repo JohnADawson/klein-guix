@@ -980,7 +980,7 @@ The script is run in a container."
           (requirement '(guix-daemon))
           (provision '(listen))
           (start #~(make-forkexec-constructor
-                    (list #$(file-append listen "/bin/with-cap-bind")
+                    (list "/run/setuid-binaries/with-cap-bind"
                           #$(file-append listen "/bin/listen"))
                     #:user "listen"
                     #:group "listen"
