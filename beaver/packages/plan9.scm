@@ -15,6 +15,7 @@
   #:use-module ((guix licenses) #:prefix license:)
   #:use-module (gnu packages base)
   #:use-module (gnu packages linux)
+  #:use-module (gnu packages admin)
   #:use-module (gnu packages golang)
   #:use-module (gnu packages golang-check)
   #:use-module (gnu packages python-xyz)
@@ -537,8 +538,8 @@ namespace.")
     (license license:agpl3+))))
 
 (define-public listen
- (let ((revision "3")
-       (commit "e6e970e7790772c13fe991fc1108ae40f46f7888"))
+ (let ((revision "4")
+       (commit "6af868c57b9d99478d324d1db422e09d99b05013"))
    (package
      (name "listen")
      (version (git-version "20231214" revision commit))
@@ -550,7 +551,7 @@ namespace.")
                (file-name (git-file-name name version))
                (sha256
                 (base32
-                 "1xzh3wyvpcwj2fjj0km0a0967ayywb8z2116y6b719k47brwcm94"))))
+                 "0bhw7h8cy7r3p6pfmj18g5m1i0p6m47mvakgah8g4x7vhzzpbb4l"))))
      (build-system gnu-build-system)
      (arguments
       `(#:tests? #f                    ; no tests
@@ -567,7 +568,7 @@ namespace.")
                 (install-file "listen" bin)))))))
      (propagated-inputs
       (list socat coreutils findutils diffutils bash util-linux inotify-tools
-libcap))
+libcap-ng))
      (home-page "https://the-dam.org")
      (synopsis "Port of Plan 9's listen to Guix")
      (description

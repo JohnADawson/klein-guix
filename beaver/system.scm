@@ -1015,7 +1015,7 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
       ;; Grant privileged-port-binding capabilities to a wrapper owned and
       ;; executable only the listen user
       (os/setcap (file-append listen "/bin/with-cap-bind")
-                 "cap_net_bind_service=+epi"
+                 "cap_net_bind_service=+p"
                  #:mode #o500
                  #:owner "listen"
                  #:group "listen")
