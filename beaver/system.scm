@@ -765,7 +765,7 @@ It is assumed that a http(s)-static-content already exists that serves
                            (string-append "/srv/" domain "/~" (car u))
                            #:mode #o755 #:owner (car u) #:group "nginx"))))))
 
-(define (create-or-chmod-listen-scripts-and-dirs os mappings)
+(define (create-or-chmod-listen-scripts-and-dirs os mappings streak-length)
   "Extend the activation service in the operating system configuration OS by
 creating or modifying the:
   - listen scripts in the /srv/listen directory,
@@ -774,16 +774,26 @@ creating or modifying the:
 
 Each script or dir corresponds to a TCP port from tcp0 to tcp65535.
 
-  The function takes two parameters:
+  The function takes three parameters:
   - os: The operating system configuration object,
   - mappings: A list of user-to-port mappings. Each mapping is a pair
     where the first element is a username, and the second element is
     the starting port number of the range attributed to the user in the
-    first element.
+    first element,
+  - streak-length: the number of block to try and allocate each user in the
+    mappings
 
-  For example, a mapping of ((\"root\" 0) (\"alice\" 2048) (\"root\" 10000))
-would mean that ports 2048-9999 inclusive belong to alice, and all the others
-belong to root.
+  For example, with a big enough streak-length, a mapping of ((\"root\"
+0) (\"alice\" 2048) (\"root\" 10000)) would mean that ports 2048-9999
+inclusive belong to alice, and all the others belong to root.
+
+  Experience shows that it is unwise to create multiple time 65536 directories
+and files. The STREAK-LENGTH argument can be used to reduce that number. For
+example, with a STREAK-LENGTH of 10, the following example would give ports
+0-9 to root, 2048-2057 to alice, and 10000-10009 to root.
+
+  The other ports would be available to root as only root can create files in
+the /src/listen directory.
 
   If a listen script or dir already exists, it is chowned without being
 recreated, preserving its contents. The function ensures that each TCP port
@@ -797,29 +807,38 @@ as defined by the provided mappings."
        #~(begin
            (use-modules (guix build utils)
                         (ice-9 match))
-           (define (expand-mappings mappings)
-  "Generate a detailed list of port-to-user mappings, covering the entire range
-from tcp0 to tcp65535."
+           (define (expand-mappings mappings max-streak-length)
+  "Generate a detailed list of port-to-user mappings, possibly covering the entire range
+from tcp0 to tcp65535, in blocks of MAX-STREAK-LENGTH.
+
+For performance reasons, it may not be desirable to create all 65536 tcpXXX
+files and directories. By setting MAX-STREAK-LENGTH to a small number, blocks of
+that length are created at each mapping boundary given in MAPPINGS."
              (let rec ((m (sort mappings (lambda (a b) (< (cadr a) (cadr b)))))
                        ;; The recursive function below assumes the ports are strictly increasing
                        (current-user "root")
                        (current-index 0)
+                       (current-streak-length 0)
                        (current-expanded-mappings '()))
                (cond
                 ;; End of recursion, return the result
                 ((= current-index 65536) (reverse current-expanded-mappings))
                 ;; Most common recursion case:
-                ;; add the current mapping to the extended mappings,
-                ;; and increase the index
+                ;; increase the index and the current streak length,
+                ;; and if this streak length is below the maximum,
+                ;; add the current mapping to the extended mappings.
                 ((or
                   (null? m)
                   (< current-index (cadar m)))
-                 (rec m current-user (+ 1 current-index)
-                      (cons (list current-user current-index) current-expanded-mappings)))
-                ;; Reached a boundary: change the current-user, remove the pair from m,
-                ;; and call oneself again on the same index
+                 (rec m current-user (+ 1 current-index) (+ 1 current-streak-length)
+                      (if (< current-streak-length max-streak-length)
+                          (cons (list current-user current-index) current-expanded-mappings)
+                          current-expanded-mappings)))
+                ;; Reached a boundary: remove the pair from m, change the current-user,
+                ;; reset the streak-length to 0,
+                ;; and call oneself again on the same index, and mappings
                 ((= current-index (cadar m))
-                 (rec (cdr m) (caar m) current-index current-expanded-mappings)))))
+                 (rec (cdr m) (caar m) current-index 0 current-expanded-mappings)))))
 
            (for-each (match-lambda
                       ((user port)
@@ -831,15 +850,15 @@ from tcp0 to tcp65535."
                          (when (= 0 (modulo port 10000))
                            (format #t "Creating script and dir for port ~a~%" port))
                          (unless (stat script-path #f)
-                           (mknod script-path 'regular #o644 0))
-                         (chown script-path user-id 0)
+                           (mknod script-path 'regular #o640 0))
+                         (chown script-path user-id listen-gid)
                          (mkdir-p run-path)
                          (chown run-path user-id listen-gid)
                          (chmod run-path #o770)
                          (mkdir-p log-path)
                          (chown log-path user-id listen-gid)
-                         (chmod log-path #o770))))
-                     (expand-mappings (quote #$mappings)))))))
+                         (chmod log-path #o570))))
+                     (expand-mappings (quote #$mappings) #$streak-length))))))
 
 (define (username->u16 username)
   "Return a 16 bit unsigned integer from the last two bytes of the sha256 of
@@ -975,16 +994,16 @@ The script is run in a container."
    os
    shepherd-root
    (list (shepherd-service
-          (documentation "Run the git-daemon.")
+          (documentation "Run the listen daemon, rev 1")
           ;(requirement '(networking))
           (requirement '(guix-daemon))
           (provision '(listen))
           (start #~(make-forkexec-constructor
                     (list "/run/setuid-binaries/with-cap-bind"
-                          ;;#$(file-append listen "/bin/listen"))
-                          "/run/listentmpscript")
+                          #$(file-append listen "/bin/listen"))
                     #:user "listen"
                     #:group "listen"
+                    #:environment-variables '("HOME=/run/listen")
                     #:pid-file "/run/listen/listen.pid"
                     #:log-file "/var/log/listen/listen.log"))
           (stop #~(make-kill-destructor))))))
@@ -1005,7 +1024,7 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
       (create-or-chmod-listen-scripts-and-dirs
        (append
         (share-ports-fairly (users-in-group os "users"))
-        (list '("root" 49152))))
+        (list '("root" 49152))) 12)
       (modify-service
        sysctl
        config => (settings (append
