@@ -15,11 +15,13 @@
   #:use-module ((guix licenses) #:prefix license:)
   #:use-module (gnu packages base)
   #:use-module (gnu packages linux)
+  #:use-module (gnu packages admin)
   #:use-module (gnu packages golang)
   #:use-module (gnu packages golang-check)
   #:use-module (gnu packages python-xyz)
   #:use-module (gnu packages readline)
   #:use-module (gnu packages bash)
+  #:use-module (gnu packages networking)
   #:use-module (gnu packages perl)
   #:use-module (gnu packages xorg))
 
@@ -534,3 +536,44 @@ deemed 'safe'. As of 2023 v9fs is not one of those whereas fuse is. This is a
 fuse wrapper over 9P that will let you mount 9P filesystems in a mount
 namespace.")
     (license license:agpl3+))))
+
+(define-public listen
+ (let ((revision "7")
+       (commit "ad025e1ec617050cfa9b42a43a7afbc0a1badc2e"))
+   (package
+     (name "listen")
+     (version (git-version "20231214" revision commit))
+     (source (origin
+               (method git-fetch)
+               (uri (git-reference
+                     (url "git://the-dam.org/listen")
+                     (commit commit)))
+               (file-name (git-file-name name version))
+               (sha256
+                (base32
+                 "1iynqf92agfngkqn6h53f7ks0qp91i1fvp178hn9jf795dp3ifri"))))
+     (build-system gnu-build-system)
+     (arguments
+      `(#:tests? #f                    ; no tests
+        #:phases
+        (modify-phases %standard-phases
+          (delete 'configure)
+          (replace 'install
+            (lambda* (#:key outputs #:allow-other-keys)
+              (let* ((out (assoc-ref outputs "out"))
+                     (bin (string-append out "/bin")))
+                (chmod "listen" #o555)
+                (chmod "with-cap-bind" #o555)
+                (install-file "with-cap-bind" bin)
+                (install-file "listen" bin)))))))
+     (propagated-inputs
+      (list socat coreutils findutils diffutils bash util-linux inotify-tools
+libcap-ng))
+     (home-page "https://the-dam.org")
+     (synopsis "Port of Plan 9's listen to Guix")
+     (description
+      "listen, works under the principle of redirecting network data to and
+from the standard streams of a server script. The script is isolated in nested
+guix containers. Server scripts allow for fine-grained (per port, per user)
+access control to ports.")
+     (license license:agpl3+))))
