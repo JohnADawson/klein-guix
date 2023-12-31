@@ -995,8 +995,7 @@ The script is run in a container."
    shepherd-root
    (list (shepherd-service
           (documentation "Run the listen daemon, rev 2")
-          ;(requirement '(networking))
-          (requirement '(guix-daemon))
+          (requirement '(guix-daemon networking))
           (provision '(listen))
           (start #~(make-forkexec-constructor
                     (list #$(file-append listen "/bin/listen"))
