@@ -994,22 +994,18 @@ The script is run in a container."
    os
    shepherd-root
    (list (shepherd-service
-          (documentation "Run the listen daemon, rev 1")
+          (documentation "Run the listen daemon, rev 2")
           ;(requirement '(networking))
           (requirement '(guix-daemon))
           (provision '(listen))
           (start #~(make-forkexec-constructor
-                    (list "/run/setuid-binaries/with-cap-bind"
-                          #$(file-append listen "/bin/listen"))
+                    (list #$(file-append listen "/bin/listen"))
                     #:user "listen"
                     #:group "listen"
                     #:environment-variables '("HOME=/run/listen")
                     #:pid-file "/run/listen/listen.pid"
                     #:log-file "/var/log/listen/listen.log"))
           (stop #~(make-kill-destructor))))))
-  ;; guix shell --container --no-cwd --network --emulate-fhs --nesting socat
-  ;; coreutils findutils diffutils bash util-linux-with-udev inotify-tools
-  ;; --expose=srv=/srv --share=run=/run --share=/run/9p --share=log=/var/log
 
 (define* (os/listen os #:key (domain "the-dam.org"))
   "Return a copy of OS (an operating-system) edited in such a way that the listen
