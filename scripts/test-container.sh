@@ -17,7 +17,8 @@ fi
 
 
 CONTAINER_SCRIPT=$(guix system container "$CONTAINER_SCM")
-#CONTAINER_SCRIPT=$(guix system container --network "$CONTAINER_SCM")
+# CONTAINER_SCRIPT=$(guix system vm --no-graphic "$CONTAINER_SCM")
+# CONTAINER_SCRIPT=$(guix system container --network --share=/var/guix "$CONTAINER_SCM")
 
 sudo echo Caching sudo passwd
 
