@@ -516,7 +516,7 @@ functions."
 (define* (os/setuid os program #:key (mode #o555) (owner 0) (group 0)
                     (setuid? #t) (setgid? #f) (target #f))
   "Return a copy os OS (an operating system) in which the given PROGRAM is
-copied to %SETUID-DIRECTORY owned by OWNER:GROUP, with base mode MODE and has
+copied to /run/setuid-programs owned by OWNER:GROUP, with base mode MODE and has
 its setuid (and optionally its setgid) bit set."
   ;; FIXME The whole setuid machinery is duplicated here, because of this bug
   ;; https://issues.guix.gnu.org/63904
