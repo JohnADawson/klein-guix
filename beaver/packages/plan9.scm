@@ -377,13 +377,8 @@ network).")
     (arguments
      '(#:import-path "bazil.org/fuse"
        #:tests? #f)) ;;Tests depend on fuse, too complex to make them work whithin the guix build container
-    (propagated-inputs `(("go-golang-org-x-xerrors" ,go-golang-org-x-xerrors)
-                         ("go-golang-org-x-tools" ,go-golang-org-x-tools)
-                         ("go-github-com-stephens2424-writerset" ,go-github-com-stephens2424-writerset)
-                         ("go-github-com-elazarl-go-bindata-assetfs" ,go-github-com-elazarl-go-bindata-assetfs)
-                         ("go-golang-org-x-sys" ,go-golang-org-x-sys)
-                         ("go-github-com-tv42-httpunix" ,go-github-com-tv42-httpunix)))
-                         ;;("go-github-com-dvyukov-go-fuzz" ,go-github-com-dvyukov-go-fuzz)))
+    (propagated-inputs (list go-golang-org-x-xerrors go-golang-org-x-tools go-github-com-stephens2424-writerset
+                             go-github-com-elazarl-go-bindata-assetfs go-github-com-tv42-httpunix go-golang-org-x-sys))
     (home-page "https://bazil.org/fuse")
     (synopsis "bazil.org/fuse -- Filesystems in Go")
     (description
