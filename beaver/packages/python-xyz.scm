@@ -26,7 +26,13 @@
   #:use-module (gnu packages python-web)
   #:use-module (gnu packages python-xyz)
   #:use-module (gnu packages python-science)
+  #:use-module (gnu packages python-crypto)
+  #:use-module (gnu packages protobuf)
   #:use-module (gnu packages curl)
+  #:use-module (gnu packages libffi)
+  #:use-module (gnu packages xml)
+  #:use-module (gnu packages crypto)
+  #:use-module (gnu packages autotools)
   #:use-module ((guix licenses) #:prefix license:)
   #:use-module (ice-9 popen)
   #:use-module (ice-9 match)
@@ -340,3 +346,94 @@
     (description
      "This package provides a library for parsing and evaluating dice notation")
     (license license:expat)))
+
+(define-public python-coincurve
+  (package
+    (name "python-coincurve")
+    (version "18.0.0")
+    (source
+     (origin
+       ;; (method url-fetch)
+       ;; (uri (pypi-uri "coincurve" version))
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://github.com/ofek/coincurve")
+             (commit "2dfea673835e524ffaeb11dc1c2aecaf23188195")))
+       (sha256
+        (base32 "0sclzqcjbx09asbmls7zxdq2yydyz3ycq4nab8v36wnvz1qvrx3a"))))
+    (build-system python-build-system)
+    (arguments
+     `(#:phases
+       (modify-phases %standard-phases
+         (add-before 'build 'setenv
+           (lambda* (#:key inputs #:allow-other-keys)
+             (let ((libsecp256k1 (assoc-ref inputs "libsecp256k1")))
+               ;; Make the build find our version of the lib instead of downloading it
+               (setenv "LIB_DIR" (string-append libsecp256k1 "/lib"))
+               ;; Trick install_egg_info into thinking the source code of the lib is there
+               (mkdir-p "libsecp256k1/")
+               (invoke "touch" "libsecp256k1/autogen.sh")
+               #t)))
+         (delete 'check))))
+    (native-inputs (list autoconf automake libtool libsecp256k1 ))
+    (propagated-inputs (list libsecp256k1 python-asn1crypto python-cffi python-requests))
+    (home-page "")
+    (synopsis "Cross-platform Python CFFI bindings for libsecp256k1")
+    (description "Cross-platform Python CFFI bindings for libsecp256k1")
+    (license #f)))
+
+(define-public python-green
+  (package
+    (name "python-green")
+    (version "3.4.3")
+    (source
+     (origin
+       (method url-fetch)
+       (uri (pypi-uri "green" version))
+       (sha256
+        (base32 "19k8fc97yy65702ny46alwnvbg425jnmh6k0vm8kicawgfvx0rc8"))))
+    (build-system python-build-system)
+    (propagated-inputs (list python-colorama python-coverage python-lxml
+                             python-unidecode))
+    (home-page "https://github.com/CleanCut/green")
+    (synopsis "Green is a clean, colorful, fast python test runner.")
+    (description "Green is a clean, colorful, fast python test runner.")
+    (license license:expat)))
+
+(define-public python-btcrecover
+  (package
+    (name "python-btcrecover")
+    (version "1.12.0")
+    (source
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://github.com/3rdIteration/btcrecover")
+             (commit "74fee3f0c38f8bd05e187012f51b1ad26ca9a145")))
+       (file-name (git-file-name name version))
+       (sha256
+        (base32 "1av40kb5v9yrv7qm4wpa75v0bxwk86mscf02s07sakj7ma0x6kn8"))))
+    (propagated-inputs (list python-coincurve python-green python-protobuf python-pycryptodome
+                             python-requests python))
+    (build-system copy-build-system)
+    (arguments
+     `(#:install-plan '(("./" "bin/btcrecover"))
+       #:phases
+       (modify-phases %standard-phases
+         (add-before
+             'build 'check
+           (lambda* (#:key outputs #:allow-other-keys)
+             (let* ((dir (string-append
+                          (assoc-ref outputs "out")
+                          "/bin/btcrecover")))
+               (chdir dir)
+               (setenv "HOME" (getcwd))
+               (invoke "python3" "run-all-tests.py" "-vv")
+               #t))))))
+    (synopsis "Open source wallet password and seed recovery tool.")
+   (description
+    "For seed based recovery, this is primarily useful in situations where you have lost/forgotten parts of your mnemonic, or have made an error transcribing it. (So you are either seeing an empty wallet or gettign an error that your seed is invalid)
+
+For wallet password or passphrase recovery, it is primarily useful if you have a reasonable idea about what your password might be.")
+   (home-page "https://btcrecover.readthedocs.io")
+   (license #f)))
