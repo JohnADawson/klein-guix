@@ -27,8 +27,8 @@
   #:use-module (gnu packages xorg))
 
 (define-public suc
-  (let ((revision "3")
-        (commit "5a5ba1eca7144243090566cd541f6a0fcf4a5083"))
+  (let ((revision "5")
+        (commit "c14f3cae6c3032d363f0a5617ea49ec1d84b2812"))
     (package
       (name "suc")
       (version (git-version "20230719" revision commit))
@@ -40,7 +40,7 @@
                (commit commit)))
          (file-name (git-file-name name version))
          (sha256
-          (base32 "11siw2j7iskqd7wqjvdl8rjzy4j6aphg6c7znblzlbhizki8vqgn"))))
+          (base32 "1a4w39cs8caa83wzhn75lk6zmr3626axqhzc87q11sig44m0pbhg"))))
       (build-system gnu-build-system)
       (arguments
        `(#:tests? #f                    ; no tests
