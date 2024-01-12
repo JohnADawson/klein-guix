@@ -423,7 +423,7 @@ functions."
                       ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
                       ,@loc-conf-strings)))))
            (raw-content raw-content))))
-   (os/mkdir-p to-dir #:mode #o550 #:owner "nginx" #:group "nginx")))
+   (os/mkdir-p to-dir #:mode #o551 #:owner "nginx" #:group "nginx")))
 
 (define* (https-static-content os #:key
                               from-host
@@ -476,7 +476,7 @@ functions."
              (raw-content raw-content)
              (ssl-certificate fullchain-path)
              (ssl-certificate-key privkey-path))))
-     (os/mkdir-p to-dir #:mode #o550 #:owner "nginx" #:group "nginx"))))
+     (os/mkdir-p to-dir #:mode #o551 #:owner "nginx" #:group "nginx"))))
 
 (define* (mumble os #:key
                  (welcome "Mumble Mumble")
