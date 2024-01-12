@@ -437,3 +437,23 @@
 For wallet password or passphrase recovery, it is primarily useful if you have a reasonable idea about what your password might be.")
    (home-page "https://btcrecover.readthedocs.io")
    (license #f)))
+
+(define-public python-bip32
+  (package
+    (name "python-bip32")
+    (version "3.4")
+    (source
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://github.com/darosior/python-bip32")
+             (commit "1492d39312f1d9630363c292f6ab8beb8ceb16dd")))
+       (sha256
+        (base32 "048zwh1i11jbs6h8j8sqbl7kx5hcyhr7i61mq5snl3fpbr3hmid3"))))
+    (build-system python-build-system)
+    (propagated-inputs (list python-base58 python-coincurve))
+    (home-page "http://github.com/darosior/python-bip32")
+    (synopsis "Minimalistic implementation of the BIP32 key derivation scheme")
+    (description
+     "Minimalistic implementation of the BIP32 key derivation scheme")
+    (license license:expat)))
