@@ -403,7 +403,8 @@ functions."
                               (to-dir "/var/www")
                               (allow-dir-listing #f)
                               (raw-content '())
-                              (loc-conf-strings '()))
+                              (loc-conf-strings '())
+                              (nomkdir #f))
   "Return a copy of OS (an operating-system) edited in such a way that nginx is serving static content from TO-DIR on FROM-HOST:FROM-PORT."
   (->
    os
@@ -423,7 +424,10 @@ functions."
                       ,(string-append "autoindex " (if allow-dir-listing "on" "off") ";")
                       ,@loc-conf-strings)))))
            (raw-content raw-content))))
-   (os/mkdir-p to-dir #:mode #o551 #:owner "nginx" #:group "nginx")))
+   ((lambda (os)
+      (if nomkdir
+          os
+          (os/mkdir-p os to-dir #:mode #o551 #:owner "nginx" #:group "nginx"))))))
 
 (define* (https-static-content os #:key
                               from-host
@@ -433,7 +437,8 @@ functions."
                               (to-dir "/var/www")
                               (allow-dir-listing #f)
                               (raw-content '())
-                              (loc-conf-strings '()))
+                              (loc-conf-strings '())
+                              (nomkdir #f))
   "Return a copy of OS (an operating-system) edited in such a way that nginx is
 serving static content from TO-DIR on FROM-HOST:FROM-PORT.
 
@@ -476,7 +481,10 @@ functions."
              (raw-content raw-content)
              (ssl-certificate fullchain-path)
              (ssl-certificate-key privkey-path))))
-     (os/mkdir-p to-dir #:mode #o551 #:owner "nginx" #:group "nginx"))))
+     ((lambda (os)
+        (if nomkdir
+            os
+            (os/mkdir-p os to-dir #:mode #o551 #:owner "nginx" #:group "nginx")))))))
 
 (define* (mumble os #:key
                  (welcome "Mumble Mumble")
