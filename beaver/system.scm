@@ -1052,3 +1052,27 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
       (create-service-aliases)
       ;; Shepherd service
       (listen-shepherd)))
+
+(define (shepherd-service os cmd cwd)
+  "Return a copy of OS, adding a shepherd service that launches CMD in CWD.
+
+CMD is a shell line, given to bash -c.
+
+The user/group under which CMD is run is the owner of CWD."
+  (let [(name (car (string-split cmd #\ )))]
+    (extend-service
+     os
+     shepherd-root
+     (list (shepherd-service
+            (documentation (string-append "Run the " cmd " daemon"))
+            (requirement '(guix-daemon networking))
+            (provision (list cmd))
+            (start #~(make-forkexec-constructor
+                      (list #$(file-append bash "/bin/bash") "-c" cmd)
+                      #:user (passwd:name (getpw    (stat:uid (stat cwd))))
+                      #:group (group:name (getgrgid (stat:gid (stat cwd))))
+                      #:environment-variables (list (string-append
+                                                     "HOME=" cwd))
+                      #:pid-file (string-append "/run/" name ".pid")
+                      #:log-file (string-append "/var/log/" name ".log")))
+            (stop #~(make-kill-destructor)))))))
