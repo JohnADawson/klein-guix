@@ -61,6 +61,7 @@
             os/mount.9p
             join-the-tilde-club
             os/listen
+            os/shepherd-service
             ->
             ))
 
@@ -1053,7 +1054,7 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
       ;; Shepherd service
       (listen-shepherd)))
 
-(define (shepherd-service os cmd cwd)
+(define (os/shepherd-service os cmd cwd)
   "Return a copy of OS, adding a shepherd service that launches CMD in CWD.
 
 CMD is a shell line, given to bash -c.
