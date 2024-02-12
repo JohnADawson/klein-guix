@@ -8,12 +8,12 @@
 set -euxo pipefail
 
 read -r -d '' USAGE <<'EOF' || true  # Making set -e happy, read will error on EOF because POSIX
-test-container.sh (nonet|hostnet|sharednet|vm) (nofs|share|expose) <container.scm> [<cmd>]
+test-container.sh (nonet|hostnet|sharednet|vm) <options> <container.scm> [<cmd>]
 
 Starts the OS defined in <container.scm>, run <cmd> in it if provided.
 
 nonet:      No network
-hostnet:        container shares its network with the host
+hostnet:    container shares its network with the host
 sharednet:  container has its own IP
 vm:         os is run in a VM.
 
@@ -25,7 +25,7 @@ if [ "$#" -lt 2 ]; then
 fi
 
 TYPE="$1"
-FS="$2"
+IFS=' ' read -r -a CONTAINER_ARGS <<< "$2"  #Read the container options in an array
 CONTAINER_SCM="$3"
 if [ -z ${4+x} ]
 then
@@ -38,7 +38,7 @@ case "$TYPE" in
     nonet|sharednet)
         CONTAINER_SCRIPT=$(guix system container "$CONTAINER_SCM")
         ;;
-    net)
+    hostnet)
         CONTAINER_SCRIPT=$(guix system container --network "$CONTAINER_SCM")
         ;;
     vm)
@@ -47,21 +47,7 @@ case "$TYPE" in
 esac
 sudo echo Caching sudo passwd
 
-# FIXME: Just take the arguments directly and pass them to the script, whatever they may be
-case "$FS" in
-    nofs)
-        CONTAINER_ARGS=""
-        ;;
-    share)
-        CONTAINER_ARGS="--share=$(pwd)"
-        ;;
-    expose)
-        CONTAINER_ARGS="--expose=$(pwd)"
-        ;;
-esac
-
-
-sudo "$CONTAINER_SCRIPT" "$CONTAINER_ARGS" &
+sudo "$CONTAINER_SCRIPT" "${CONTAINER_ARGS[@]}" &
 SUDO_PID=$!
 read
 #sleep 10  # This part is indeed very ugly, we must wait for shepherd to exist
