@@ -19,6 +19,7 @@
   #:use-module (gnu system shadow)
   #:use-module (gnu system setuid)
   #:use-module (gnu packages tls)
+  #:use-module (gnu packages bash)
   #:use-module (gnu packages linux)
   #:use-module (gnu packages admin)
   #:use-module (gnu packages version-control)
@@ -1065,15 +1066,17 @@ The user/group under which CMD is run is the owner of CWD."
      os
      shepherd-root
      (list (shepherd-service
-            (documentation (string-append "Run the " cmd " daemon"))
-            (requirement '(guix-daemon networking))
-            (provision (list cmd))
+            (documentation (string-append "Run the " name " daemon"))
+            (requirement '(user-homes))
+            (provision (list (string->symbol name)))
             (start #~(make-forkexec-constructor
-                      (list #$(file-append bash "/bin/bash") "-c" cmd)
-                      #:user (passwd:name (getpw    (stat:uid (stat cwd))))
-                      #:group (group:name (getgrgid (stat:gid (stat cwd))))
-                      #:environment-variables (list (string-append
-                                                     "HOME=" cwd))
-                      #:pid-file (string-append "/run/" name ".pid")
-                      #:log-file (string-append "/var/log/" name ".log")))
+                      (list #$(file-append
+                               bash
+                               ;;"/bin/bash") "-c" "echo coucou 2>/var/lib/handsonpython/toto 1>&2")
+                               "/bin/bash") "-c" #$(string-append
+                                                    "source /run/current-system/profile/etc/profile; "
+                                                    cmd))
+                      #:user (passwd:name (getpw    (stat:uid (stat #$cwd))))
+                      #:group (group:name (getgrgid (stat:gid (stat #$cwd))))
+                      #:log-file #$(string-append "/var/log/" name ".log")))
             (stop #~(make-kill-destructor)))))))
