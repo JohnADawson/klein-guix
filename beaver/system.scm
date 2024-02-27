@@ -159,7 +159,8 @@ file-like object)."
       (add-service dhcp-client)))))
 
 (define (packages os . packages)
-  "Return a copy of OS (an operating-system) edited in such a way that the given packages are globally available
+  "Return a copy of OS (an operating-system) edited in such a way that the given
+packages are globally available
 
 FIXME: Use a profile-service-type, e.g. add
  (service-extension profile-service-type
