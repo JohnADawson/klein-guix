@@ -63,6 +63,7 @@
             join-the-tilde-club
             os/listen
             os/shepherd-service
+            listen/echo
             ->
             ))
 
@@ -1082,3 +1083,13 @@ The user/group under which CMD is run is the owner of CWD."
                       #:group (group:name (getgrgid (stat:gid (stat #$cwd))))
                       #:log-file #$(string-append "/var/log/" name ".log")))
             (stop #~(make-kill-destructor)))))))
+
+(define (listen/echo os)
+  "Return a copy of OS, in which listen's echo (tcp7) service is active."
+  (extend-service
+     os
+     activation
+     #~(begin
+         (when (file-exists? "/srv/listen/tcp7")
+           (delete-file "/srv/listen/tcp7"))
+         (symlink #$(file-append coreutils "/bin/cat") "/srv/listen/tcp7"))))
