@@ -171,3 +171,44 @@ This package updates bsd-finger-0.16.")
      `(#:configure-flags
        (list "--enable-static"
              "--without-python")))))
+
+(define-public asp
+  (package
+    (name "asp")
+    (version "3.5")
+    (source
+     (origin
+       (method url-fetch)
+       (uri (string-append
+             "https://alecmuffett.com/alecm/software/asp/asp%2C3.5.tar.gz"))
+       (file-name "asp-3.5.tar.gz")
+       (sha256
+        (base32 "1xas5l737riba48afj586vga180dfl19gb4q4d2n20bkc5569k53"))))
+    (build-system gnu-build-system)
+    (arguments
+     `(#:tests? #f ;no tests
+       #:phases (modify-phases %standard-phases
+                  (replace 'configure
+                    (lambda _
+                      (substitute* "Makefile"
+                        (("cc")
+                         "gcc"))))
+                  (replace 'build
+                    (lambda _
+                      (invoke "make" "asp" "CC=gcc")))
+                  (replace 'install
+                    (lambda* (#:key outputs #:allow-other-keys)
+                      (let* ((out (assoc-ref outputs "out"))
+                             (bin (string-append out "/bin"))
+                             (doc (string-append out "/share/doc/asp-readme.txt")))
+                        (install-file "asp" bin)
+                        (install-file "README" doc)))))))
+    (home-page "https://alecmuffett.com/alecm/software/asp/")
+    (synopsis "Asp is a simple, rule-based language for generating one-dimensional
+animated .plan files.")
+    (description
+     "Asp is a simple, rule-based language for generating one-dimensional
+animated '.plan' files that many people have written diddy programs to
+generate.  Asp was desigend to do go 'one bit further' that those
+programs usually do, and to be flexible with it.")
+    (license #f)))
