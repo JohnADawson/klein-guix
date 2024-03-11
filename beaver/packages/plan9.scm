@@ -579,3 +579,29 @@ from the standard streams of a server script. The script is isolated in nested
 guix containers. Server scripts allow for fine-grained (per port, per user)
 access control to ports.")
       (license license:agpl3+))))
+
+(define-public fingerd
+  (let ((revision "0")
+        (commit "bc328bb6afb073e09b66ebff552e6f43c9fc4b2e"))
+    (package
+      (name "fingerd")
+      (version (git-version "20240311" revision commit))
+      (source
+       (origin
+         (method git-fetch)
+         (uri (git-reference
+               (url "git://the-dam.org/fingerd")
+               (commit commit)))
+         (file-name (git-file-name name version))
+         (sha256
+          (base32 "0y98r18k1rfsjd01phzc4h69vn70m8ny643vvdmvmi39sklji1d7"))))
+      (build-system copy-build-system)
+      (arguments
+       `(#:install-plan '(("./" "bin/fingerd"))
+         #:tests? #f)) ;no tests
+      (home-page "https://the-dam.org")
+      (synopsis "A finger server meant to work with listen")
+      (description
+       "This script parse requests coming on its standard input and calls the
+appropriate script in /srv/finger.")
+      (license license:agpl3+))))
