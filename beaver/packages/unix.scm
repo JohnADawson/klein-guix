@@ -163,3 +163,11 @@ This package updates bsd-finger-0.16.")
     (home-page "https://github.com/tmuxinator/tmuxinator")
     (license license:expat)))
 
+(define-public libcap-ng-static
+  (package
+    (inherit libcap-ng)
+    (name "libcap-ng-static")
+    (arguments
+     `(#:configure-flags
+       (list "--enable-static"
+             "--without-python")))))
