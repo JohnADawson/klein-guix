@@ -1077,6 +1077,7 @@ The user/group under which CMD is run is the owner of CWD."
                                "/bin/bash") "-c" #$(string-append
                                                     "source /run/current-system/profile/etc/profile; "
                                                     cmd))
+                      #:directory cwd
                       #:user (passwd:name (getpw    (stat:uid (stat #$cwd))))
                       #:group (group:name (getgrgid (stat:gid (stat #$cwd))))
                       #:log-file #$(string-append "/var/log/" name ".log")))
