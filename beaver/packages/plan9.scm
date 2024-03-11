@@ -13,6 +13,7 @@
   #:use-module (ice-9 match)
   #:use-module (guix utils)
   #:use-module ((guix licenses) #:prefix license:)
+  #:use-module (beaver packages unix)
   #:use-module (gnu packages base)
   #:use-module (gnu packages linux)
   #:use-module (gnu packages admin)
@@ -535,42 +536,46 @@ namespace.")
     (license license:agpl3+))))
 
 (define-public listen
- (let ((revision "8")
-       (commit "03ab355f2230eda0bbd33cc19315b3fd39ef0795"))
-   (package
-     (name "listen")
-     (version (git-version "20231214" revision commit))
-     (source (origin
-               (method git-fetch)
-               (uri (git-reference
-                     (url "git://the-dam.org/listen")
-                     (commit commit)))
-               (file-name (git-file-name name version))
-               (sha256
-                (base32
-                 "0rzkh86s4kgk7mvv663l5qyqja4ys2yxdb8l8wykaklr13xrcc79"))))
-     (build-system gnu-build-system)
-     (arguments
-      `(#:tests? #f                    ; no tests
-        #:phases
-        (modify-phases %standard-phases
-          (delete 'configure)
-          (replace 'install
-            (lambda* (#:key outputs #:allow-other-keys)
-              (let* ((out (assoc-ref outputs "out"))
-                     (bin (string-append out "/bin")))
-                (chmod "listen" #o555)
-                (chmod "with-cap-bind" #o555)
-                (install-file "with-cap-bind" bin)
-                (install-file "listen" bin)))))))
-     (propagated-inputs
-      (list socat coreutils findutils diffutils bash util-linux inotify-tools
-libcap-ng))
-     (home-page "https://the-dam.org")
-     (synopsis "Port of Plan 9's listen to Guix")
-     (description
-      "listen, works under the principle of redirecting network data to and
+  (let ((revision "9")
+        (commit "ef514cc97fb36d8ddb31fe8d7d5d053c3e8e35d1"))
+    (package
+      (name "listen")
+      (version (git-version "20240311" revision commit))
+      (source
+       (origin
+         (method git-fetch)
+         (uri (git-reference
+               (url "git://the-dam.org/listen")
+               (commit commit)))
+         (file-name (git-file-name name version))
+         (sha256
+          (base32 "1izia85hd55wrdrc3ysv172y4lmhp1gbb9m8fx10zyqzbd5hiipa"))))
+      (build-system gnu-build-system)
+      (arguments
+       `(#:tests? #f ;no tests
+         #:phases (modify-phases %standard-phases
+                    (delete 'configure)
+                    (replace 'install
+                      (lambda* (#:key outputs #:allow-other-keys)
+                        (let* ((out (assoc-ref outputs "out"))
+                               (bin (string-append out "/bin")))
+                          (chmod "listen" #o555)
+                          (chmod "with-cap-bind" #o555)
+                          (install-file "with-cap-bind" bin)
+                          (install-file "listen" bin)))))))
+      (propagated-inputs (list socat
+                               coreutils
+                               findutils
+                               diffutils
+                               bash
+                               util-linux
+                               inotify-tools
+                               libcap-ng-static))
+      (home-page "https://the-dam.org")
+      (synopsis "Port of Plan 9's listen to Guix")
+      (description
+       "listen, works under the principle of redirecting network data to and
 from the standard streams of a server script. The script is isolated in nested
 guix containers. Server scripts allow for fine-grained (per port, per user)
 access control to ports.")
-     (license license:agpl3+))))
+      (license license:agpl3+))))
