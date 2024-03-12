@@ -122,7 +122,7 @@ CMD is a shell line, given to bash -c after sourcing the home profile."
                 (stop #~(make-kill-destructor))))))))))
 
 (define (home/9p-serve h src dest)
-  "Return a copy of H, adding a shepherd service that exports runs a 9P server
+  "Return a copy of H, adding a shepherd service that runs a 9P server
 announcing itself on dest. Connected clients will be given access to src."
   (let* [(home-directory (or (getenv "HOME") (passwd:dir passwd)))
          (src (if (char=? (string-ref src 0) #\/)
