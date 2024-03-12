@@ -64,6 +64,7 @@
             os/listen
             os/shepherd-service
             listen/echo
+            os/profile
             ->
             ))
 
@@ -1093,3 +1094,13 @@ The user/group under which CMD is run is the owner of CWD."
          (when (file-exists? "/srv/listen/tcp7")
            (delete-file "/srv/listen/tcp7"))
          (symlink #$(file-append coreutils "/bin/cat") "/srv/listen/tcp7"))))
+
+(define (os/profile os profile . packages)
+  "Return a copy of OS (an operating-system) edited in such a way that the given
+PACKAGES are available in the profile at PROFILE."
+  (extend-service
+   os
+   activation
+   #~(invoke "/run/current-system/profile/bin/guix"
+             "install" (string-append "--profile=" #$profile)
+             #$@packages)))
