@@ -1165,9 +1165,9 @@ announcing itself on dest. Connected clients will be given access to src."
     #~(symlink #$(file-append fingerd "/bin/fingerd/snail") "/srv/finger/"))
    (os/profile "/run/listen/tcp79/snail.profile" "pv" "asp")))
 
-(define (listen/finger/user-default os #:key
-                                    (users #f)
-                                    (group #f))
+(define* (listen/finger/user-default os #:key
+                                     (users #f)
+                                     (group #f))
   "Create, for each of the given users (or all users in the given group), a
 default USER script in /srv/finger/. If something already exists, it is not overwritten."
   (let ([users (if users users (users-in-group os group))])
