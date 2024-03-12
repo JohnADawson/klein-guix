@@ -66,6 +66,7 @@
             listen/echo
             os/profile
             os/9p-serve
+            listen/finger
             ->
             ))
 
@@ -1119,3 +1120,20 @@ announcing itself on dest. Connected clients will be given access to src."
      "p9ufs --root=" src " -v --unix '" dest "'")
     src
     #:name (string-append "9p:" (basename src "/") "TO" (basename dest "/")))))
+
+(define (listen/finger os)
+  "Return a copy of OS, in which listen's finger (tcp79) service is active."
+  (->
+   os
+   (groups "finger")
+   (nobody-like-user "finger" #:home "/run/finger/")
+   (os/mkdir-p "/srv/finger"           #:mode #o1775 #:owner "finger"   #:group "users")
+   (os/mkdir-p "/var/log/listen/tcp79" #:mode #o755  #:owner "listen"   #:group "users")
+   (os/mkdir-p "/run/listen/tcp79"     #:mode #11775 #:owner "listen"   #:group "users")
+   (os/9p-serve "/srv/finger/" "/srv/9p/finger")
+   (extend-service
+    activation
+    #~(begin
+        (symlink #$(file-append fingerd "/bin/fingerd/tcp79")           "/srv/listen/")
+        (symlink #$(file-append fingerd "/bin/fingerd/tcp79.namespace") "/srv/listen/")))
+   (os/profile "/srv/listen/tcp79.profile" "python" "the-dam-org-f29p")))
