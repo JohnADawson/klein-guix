@@ -67,6 +67,10 @@
             os/profile
             os/9p-serve
             listen/finger
+            listen/finger/hello
+            listen/finger/inspect
+            listen/finger/snail
+            listen/finger/user-default
             ->
             ))
 
@@ -1137,3 +1141,46 @@ announcing itself on dest. Connected clients will be given access to src."
         (symlink #$(file-append fingerd "/bin/fingerd/tcp79")           "/srv/listen/")
         (symlink #$(file-append fingerd "/bin/fingerd/tcp79.namespace") "/srv/listen/")))
    (os/profile "/srv/listen/tcp79.profile" "python" "the-dam-org-f29p")))
+
+(define (listen/finger/hello os)
+  "Return a copy of OS, in which listen's finger (tcp79)'s hello endpoint is active."
+   (extend-service
+    os
+    activation
+    #~(symlink #$(file-append fingerd "/bin/fingerd/hello") "/srv/finger/")))
+
+(define (listen/finger/inspect os)
+  "Return a copy of OS, in which listen's finger (tcp79)'s inspect endpoint is active."
+   (extend-service
+    os
+    activation
+    #~(symlink #$(file-append fingerd "/bin/fingerd/inspect") "/srv/finger/")))
+
+(define (listen/finger/snail os)
+  "Return a copy of OS, in which listen's finger (tcp79)'s snail endpoint is active."
+  (->
+   os
+   (extend-service
+    activation
+    #~(symlink #$(file-append fingerd "/bin/fingerd/snail") "/srv/finger/"))
+   (os/profile "/run/listen/tcp79/snail.profile" "pv" "asp")))
+
+(define (listen/finger/user-default os #:key
+                                    (users #f)
+                                    (group #f))
+  "Create, for each of the given users (or all users in the given group), a
+default USER script in /srv/finger/. If something already exists, it is not overwritten."
+  (let ([users (if users users (users-in-group os group))])
+    (let rec ((u users)
+              (os os))
+      (if (null? u)
+          ;; End of recursion, return os
+          os
+          ;; Create the user's script and carry on
+          (rec (cdr u)
+               (extend-service
+                activation
+                os
+                #~(unless (file-exists? (string-append "/srv/finger/" #$user))
+                    (symlink #$(file-append fingerd "/bin/fingerd/default_script")
+                             (string-append "/srv/finger/" #$user)))))))))
