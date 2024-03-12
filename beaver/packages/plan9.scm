@@ -562,6 +562,7 @@ namespace.")
                           (chmod "listen" #o555)
                           (chmod "with-cap-bind" #o555)
                           (install-file "with-cap-bind" bin)
+                          (install-file "listen.namespace" bin)
                           (install-file "listen" bin)))))))
       (propagated-inputs (list socat
                                coreutils
