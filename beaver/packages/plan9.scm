@@ -536,7 +536,7 @@ namespace.")
     (license license:agpl3+))))
 
 (define-public listen
-  (let ((revision "11")
+  (let ((revision "12")
         (commit "6ec1c16b437a729806c5f54f2fd3430d6cd8c5e4"))
     (package
       (name "listen")
@@ -545,7 +545,7 @@ namespace.")
        (origin
          (method git-fetch)
          (uri (git-reference
-               (url "git://the-dam.org/listen")
+               (url "https://gitlab.com/edouardklein/listen.git")
                (commit commit)))
          (file-name (git-file-name name version))
          (sha256
