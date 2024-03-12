@@ -863,6 +863,7 @@ that length are created at each mapping boundary given in MAPPINGS."
                       ((user port)
                        (let ((script-path (string-append "/srv/listen/tcp"     (number->string port)))
                              (run-path    (string-append "/run/listen/tcp"     (number->string port)))
+                             (prof-path   (string-append "/run/listen/tcp"     (number->string port) "/profile"))
                              (log-path    (string-append "/var/log/listen/tcp" (number->string port)))
                              (user-id    (vector-ref (getpw user)     2))
                              (listen-gid (vector-ref (getgr "listen") 2)))
@@ -874,6 +875,8 @@ that length are created at each mapping boundary given in MAPPINGS."
                          (mkdir-p run-path)
                          (chown run-path user-id listen-gid)
                          (chmod run-path #o770)
+                         (unless (stat prof-path #f)
+                           (symlink "/run/listen/profile" prof-path))
                          (mkdir-p log-path)
                          (chown log-path user-id listen-gid)
                          (chmod log-path #o570))))
@@ -1040,7 +1043,7 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
       (extend-service
        activation
         #~(symlink #$(file-append listen "/bin/listen.namespace") "/srv/listen/listen.namespace"))
-      (os/profile "/srv/listen/listen.profile" "guix" "util-linux-with-udev" "bash"
+      (os/profile "/run/listen/profile" "guix" "util-linux-with-udev" "bash"
                   "coreutils" "socat")
       (create-or-chmod-listen-scripts-and-dirs
        (append
