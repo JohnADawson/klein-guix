@@ -806,10 +806,10 @@ Each script or dir corresponds to a TCP port from tcp0 to tcp65535.
 0) (\"alice\" 2048) (\"root\" 10000)) would mean that ports 2048-9999
 inclusive belong to alice, and all the others belong to root.
 
-  Experience shows that it is unwise to create multiple time 65536 directories
-and files. The STREAK-LENGTH argument can be used to reduce that number. For
-example, with a STREAK-LENGTH of 10, the following example would give ports
-0-9 to root, 2048-2057 to alice, and 10000-10009 to root.
+  Experience shows that it is unwise to create 65536 directories and files at
+each reboot or reconfigure. The STREAK-LENGTH argument can be used to reduce
+that number. For example, with a STREAK-LENGTH of 10, the following example
+would give ports 0-9 to root, 2048-2057 to alice, and 10000-10009 to root.
 
   The other ports would be available to root as only root can create files in
 the /src/listen directory.
