@@ -1133,7 +1133,7 @@ announcing itself on dest. Connected clients will be given access to src."
    (nobody-like-user "finger" #:home "/run/finger/")
    (os/mkdir-p "/srv/finger"           #:mode #o1775 #:owner "finger"   #:group "users")
    (os/mkdir-p "/var/log/listen/tcp79" #:mode #o755  #:owner "listen"   #:group "users")
-   (os/mkdir-p "/run/listen/tcp79"     #:mode #11775 #:owner "listen"   #:group "users")
+   (os/mkdir-p "/run/listen/tcp79"     #:mode #o1775 #:owner "listen"   #:group "users")
    (os/9p-serve "/srv/finger/" "/srv/9p/finger")
    (extend-service
     activation
