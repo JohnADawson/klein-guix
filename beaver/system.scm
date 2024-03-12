@@ -1044,7 +1044,7 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
                               ;; Privilege ALL THE PORTS
                               ("net.ipv4.ip_unprivileged_port_start" . "49152")))))
       ;; Grant privileged-port-binding capabilities to a wrapper owned and
-      ;; executable only the listen user
+      ;; executable only by the listen user
       (os/setcap (file-append listen "/bin/with-cap-bind")
                  "cap_net_bind_service=+p"
                  #:mode #o500
