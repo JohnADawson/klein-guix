@@ -1058,13 +1058,13 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
       ;; Shepherd service
       (listen-shepherd)))
 
-(define (os/shepherd-service os cmd cwd)
+(define* (os/shepherd-service os cmd cwd #:key (name #f))
   "Return a copy of OS, adding a shepherd service that launches CMD in CWD.
 
 CMD is a shell line, given to bash -c.
 
 The user/group under which CMD is run is the owner of CWD."
-  (let [(name (car (string-split cmd #\ )))]
+  (let [(name (or name (car (string-split cmd #\ ))))]
     (extend-service
      os
      shepherd-root
