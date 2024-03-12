@@ -1039,7 +1039,7 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
       (os/mkdir-p "/run/listen"     #:mode #o755 #:owner "listen" #:group "users")
       (extend-service
        activation
-        #~(symlink #$(file-append listen "/bin/listen.namespace") "/srv/listen/"))
+        #~(symlink #$(file-append listen "/bin/listen.namespace") "/srv/listen/listen.namespace"))
       (os/profile "/srv/listen/listen.profile" "guix" "util-linux-with-udev" "bash"
                   "coreutils" "socat")
       (create-or-chmod-listen-scripts-and-dirs
@@ -1143,8 +1143,8 @@ announcing itself on dest. Connected clients will be given access to src."
    (extend-service
     activation
     #~(begin
-        (symlink #$(file-append fingerd "/bin/fingerd/tcp79")           "/srv/listen/")
-        (symlink #$(file-append fingerd "/bin/fingerd/tcp79.namespace") "/srv/listen/")))
+        (symlink #$(file-append fingerd "/bin/fingerd/tcp79")           "/srv/listen/tcp79")
+        (symlink #$(file-append fingerd "/bin/fingerd/tcp79.namespace") "/srv/listen/tcp79.namespace")))
    (os/profile "/srv/listen/tcp79.profile" "python" "the-dam-org-f29p")))
 
 (define (listen/finger/hello os)
@@ -1152,14 +1152,14 @@ announcing itself on dest. Connected clients will be given access to src."
    (extend-service
     os
     activation
-    #~(symlink #$(file-append fingerd "/bin/fingerd/hello") "/srv/finger/")))
+    #~(symlink #$(file-append fingerd "/bin/fingerd/hello") "/srv/finger/hello")))
 
 (define (listen/finger/inspect os)
   "Return a copy of OS, in which listen's finger (tcp79)'s inspect endpoint is active."
    (extend-service
     os
     activation
-    #~(symlink #$(file-append fingerd "/bin/fingerd/inspect") "/srv/finger/")))
+    #~(symlink #$(file-append fingerd "/bin/fingerd/inspect") "/srv/finger/inspect")))
 
 (define (listen/finger/snail os)
   "Return a copy of OS, in which listen's finger (tcp79)'s snail endpoint is active."
@@ -1167,7 +1167,7 @@ announcing itself on dest. Connected clients will be given access to src."
    os
    (extend-service
     activation
-    #~(symlink #$(file-append fingerd "/bin/fingerd/snail") "/srv/finger/"))
+    #~(symlink #$(file-append fingerd "/bin/fingerd/snail") "/srv/finger/snail"))
    (os/profile "/run/listen/tcp79/snail.profile" "pv" "asp")))
 
 (define* (listen/finger/user-default os #:key
