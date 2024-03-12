@@ -65,6 +65,7 @@
             os/shepherd-service
             listen/echo
             os/profile
+            os/9p-serve
             ->
             ))
 
@@ -1104,3 +1105,17 @@ PACKAGES are available in the profile at PROFILE."
    #~(invoke "/run/current-system/profile/bin/guix"
              "install" (string-append "--profile=" #$profile)
              #$@packages)))
+
+(define (os/9p-serve os src dest)
+  "Return a copy of OS, adding a shepherd service that runs a 9P server
+announcing itself on dest. Connected clients will be given access to src."
+  (->
+   os
+   (os/mkdir-p src)
+   (os/mkdir-p (dirname dest))
+   (packages go-github-com-hugelgupf-p9-cmd-p9ufs)
+   (os/shepherd-service
+    (string-append
+     "p9ufs --root=" src " -v --unix '" dest "'")
+    src
+    #:name (string-append "9p:" (basename src "/") "TO" (basename dest "/")))))
