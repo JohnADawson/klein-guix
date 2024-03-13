@@ -1050,8 +1050,10 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
             (unless (stat "/srv/listen/listen.namespace" #f)
               (symlink #$(file-append listen "/bin/listen.namespace")
                        "/srv/listen/listen.namespace"))))
-      (os/profile "/run/listen/profile" "guix" "util-linux-with-udev" "bash"
-                  "coreutils" "socat")
+      (os/profile "/run/listen/profile"
+                  #:name "listen-default-profile"
+                  #:packages '("guix" "util-linux-with-udev" "bash"
+                               "coreutils" "socat"))
       (create-or-chmod-listen-scripts-and-dirs
        (append
         (share-ports-fairly (users-in-group os "users"))
@@ -1116,15 +1118,23 @@ The user/group under which CMD is run is the owner of CWD."
            (delete-file "/srv/listen/tcp7"))
          (symlink #$(file-append coreutils "/bin/cat") "/srv/listen/tcp7"))))
 
-(define (os/profile os profile . packages)
+(define* (os/profile os profile #:key (packages '()) (name #f) (user "root") (group "root"))
   "Return a copy of OS (an operating-system) edited in such a way that the given
 PACKAGES are available in the profile at PROFILE."
-  (extend-service
-   os
-   activation
-   #~(invoke "/run/current-system/profile/bin/guix"
-             "install" (string-append "--profile=" #$profile)
-             #$@packages)))
+  (let [(name (or name
+                  (string-append "profile:" (basename profile))))]
+    (extend-service
+     os
+     shepherd-root
+     (list (shepherd-service
+            (documentation (string-append "Create profile: " profile))
+            (requirement '(user-homes networking guix-daemon))
+            (provision (list (string->symbol name)))
+            (one-shot? #t)
+            (start #~(lambda _
+                             (invoke "/run/current-system/profile/bin/guix"
+                                     "install" (string-append "--profile=" #$profile)
+                                     #$@packages))))))))
 
 (define (os/9p-serve os src dest)
   "Return a copy of OS, adding a shepherd service that runs a 9P server
@@ -1155,7 +1165,8 @@ announcing itself on dest. Connected clients will be given access to src."
     #~(begin
         (symlink #$(file-append fingerd "/bin/fingerd/tcp79")           "/srv/listen/tcp79")
         (symlink #$(file-append fingerd "/bin/fingerd/tcp79.namespace") "/srv/listen/tcp79.namespace")))
-   (os/profile "/srv/listen/tcp79.profile" "python" "the-dam-org-f29p")))
+   (os/profile "/srv/listen/tcp79.profile"
+               #:packages '("python" "the-dam-org-f29p"))))
 
 (define (listen/finger/hello os)
   "Return a copy of OS, in which listen's finger (tcp79)'s hello endpoint is active."
@@ -1178,7 +1189,8 @@ announcing itself on dest. Connected clients will be given access to src."
    (extend-service
     activation
     #~(symlink #$(file-append fingerd "/bin/fingerd/snail") "/srv/finger/snail"))
-   (os/profile "/run/listen/tcp79/snail.profile" "pv" "asp")))
+   (os/profile "/run/listen/tcp79/snail.profile"
+               #:packages '("pv" "asp"))))
 
 (define* (listen/finger/user-default os #:key
                                      (users #f)
