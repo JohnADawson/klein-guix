@@ -1046,7 +1046,10 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
       (os/mkdir-p "/run/listen"     #:mode #o755 #:owner "listen" #:group "users")
       (extend-service
        activation
-        #~(symlink #$(file-append listen "/bin/listen.namespace") "/srv/listen/listen.namespace"))
+        #~(begin
+            (unless (stat "/srv/listen/listen.namespace" #f)
+              (symlink #$(file-append listen "/bin/listen.namespace")
+                       "/srv/listen/listen.namespace"))))
       (os/profile "/run/listen/profile" "guix" "util-linux-with-udev" "bash"
                   "coreutils" "socat")
       (create-or-chmod-listen-scripts-and-dirs
