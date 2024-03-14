@@ -1153,7 +1153,7 @@ PACKAGES are available in the profile at PROFILE."
                                      "install" (string-append "--profile=" #$profile)
                                      #$@packages))))))))
 
-(define (os/9p-serve os src dest)
+(define* (os/9p-serve os src dest #:key (name #f))
   "Return a copy of OS, adding a shepherd service that runs a 9P server
 announcing itself on dest. Connected clients will be given access to src."
   (->
@@ -1165,7 +1165,8 @@ announcing itself on dest. Connected clients will be given access to src."
     (string-append
      "p9ufs --root=" src " -v --unix '" dest "'")
     src
-    #:name (string-append "9p:" (basename src "/") "TO" (basename dest "/")))))
+    #:name (or name
+               (string-append "9p:" (basename src "/") "TO" (basename dest "/"))))))
 
 (define (listen/finger os)
   "Return a copy of OS, in which listen's finger (tcp79) service is active."
