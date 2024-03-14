@@ -1032,7 +1032,7 @@ script is just run normally. (FIXME)"
    shepherd-root
    (list (shepherd-service
           (documentation "Run the listen daemon, rev 2")
-          (requirement '(guix-daemon networking))
+          (requirement '(guix-daemon networking listen-default-profile))
           (provision '(listen))
           (start #~(make-forkexec-constructor
                     (list #$(file-append listen "/bin/listen"))
