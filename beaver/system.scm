@@ -1149,7 +1149,7 @@ PACKAGES are available in the profile at PROFILE."
             (provision (list (string->symbol name)))
             (one-shot? #t)
             (start #~(lambda _
-                             (invoke "/run/current-system/profile/bin/guix"
+                             (invoke "/root/.config/guix/current/bin/guix"
                                      "install" (string-append "--profile=" #$profile)
                                      #$@packages))))))))
 
