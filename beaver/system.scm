@@ -1183,7 +1183,7 @@ announcing itself on dest. Connected clients will be given access to src."
     #~(begin
         (symlink #$(file-append fingerd "/bin/fingerd/tcp79")           "/srv/listen/tcp79")
         (symlink #$(file-append fingerd "/bin/fingerd/tcp79.namespace") "/srv/listen/tcp79.namespace")))
-   (os/profile "/srv/listen/tcp79.profile"
+   (os/profile "/run/listen/tcp79/profile"
                #:packages '("python" "the-dam-org-f29p"))))
 
 (define (listen/finger/hello os)
