@@ -1198,14 +1198,20 @@ announcing itself on dest. Connected clients will be given access to src."
    (extend-service
     os
     activation
-    #~(symlink #$(file-append fingerd "/bin/fingerd/hello") "/srv/finger/hello")))
+    #~(begin
+        (when (file-exists? "/srv/finger/hello")
+          (delete-file "/srv/finger/hello"))
+        (symlink #$(file-append fingerd "/bin/fingerd/hello") "/srv/finger/hello"))))
 
 (define (listen/finger/inspect os)
   "Return a copy of OS, in which listen's finger (tcp79)'s inspect endpoint is active."
    (extend-service
     os
     activation
-    #~(symlink #$(file-append fingerd "/bin/fingerd/inspect") "/srv/finger/inspect")))
+    #~(begin
+        (when (file-exists? "/srv/finger/inspect")
+          (delete-file "/srv/finger/inspect"))
+        (symlink #$(file-append fingerd "/bin/fingerd/inspect") "/srv/finger/inspect"))))
 
 (define (listen/finger/snail os)
   "Return a copy of OS, in which listen's finger (tcp79)'s snail endpoint is active."
@@ -1213,7 +1219,10 @@ announcing itself on dest. Connected clients will be given access to src."
    os
    (extend-service
     activation
-    #~(symlink #$(file-append fingerd "/bin/fingerd/snail") "/srv/finger/snail"))
+    #~(begin
+        (when (file-exists? "/srv/finger/snail")
+          (delete-file "/srv/finger/snail"))
+        (symlink #$(file-append fingerd "/bin/fingerd/snail") "/srv/finger/snail")))
    (os/profile "/run/listen/tcp79/snail.profile"
                #:packages '("pv" "asp"))))
 
