@@ -1050,10 +1050,10 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
       (packages listen go-github-com-hugelgupf-p9-cmd-p9ufs the-dam-org-f29p)
       (groups "listen")
       (nobody-like-user "listen" #:home "/run/listen/")
-      (os/mkdir-p "/srv/9p"         #:mode #o755 #:owner "root"   #:group "root")  ;; Just in case it's not already there
-      (os/mkdir-p "/srv/listen"     #:mode #o755 #:owner "root"   #:group "root")
-      (os/mkdir-p "/var/log/listen" #:mode #o755 #:owner "listen" #:group "users")
-      (os/mkdir-p "/run/listen"     #:mode #o755 #:owner "listen" #:group "users")
+      (os/mkdir-p "/srv/9p"         #:mode #o1777 #:owner "root"   #:group "root")  ;; Just in case it's not already there
+      (os/mkdir-p "/srv/listen"     #:mode #o755  #:owner "root"   #:group "root")
+      (os/mkdir-p "/var/log/listen" #:mode #o755  #:owner "listen" #:group "users")
+      (os/mkdir-p "/run/listen"     #:mode #o755  #:owner "listen" #:group "users")
       (extend-service
        activation
         #~(begin
