@@ -1064,6 +1064,11 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
                   #:name "listen-default-profile"
                   #:packages '("guix" "util-linux-with-udev" "bash"
                                "coreutils" "socat"))
+      (extend-service boot-service-type  ;; Cleanup /run/listen at boot time
+                                         ;; (which is before activation time
+                                         ;; when it is created)
+                      (with-imported-modules '((guix build utils))
+                        #~(delete-file-recursively "/run/listen")))
       (create-or-chmod-listen-scripts-and-dirs
        (append
         (share-ports-fairly (users-in-group os "users"))
@@ -1173,7 +1178,7 @@ announcing itself on dest. Connected clients will be given access to src."
   (->
    os
    (groups "finger")
-   (nobody-like-user "finger" #:home "/run/finger/")
+   (nobody-like-user "finger" #:home "/run/listen/tcp79")
    (os/mkdir-p "/srv/finger"           #:mode #o1775 #:owner "finger"   #:group "users")
    (os/mkdir-p "/var/log/listen/tcp79" #:mode #o755  #:owner "listen"   #:group "users")
    (os/mkdir-p "/run/listen/tcp79"     #:mode #o1775 #:owner "listen"   #:group "users")
