@@ -1109,9 +1109,17 @@ The user/group under which CMD is run is the owner of CWD."
                       (list #$(file-append
                                bash
                                "/bin/bash") "-c" #$(string-append
+                                                    "cd " cwd "; "
                                                     "source /run/current-system/profile/etc/profile; "
                                                     cmd))
-                      #:directory cwd
+                      ;; FIXME: Using the #:directory keyword argument to
+                      ;; make-forkexec-constructor yields the following error:
+                      ;; ice-9/boot-9.scm:1683:16: In procedure raise-exception:
+                      ;; No applicable method for #<<generic> one-shot-service? (1)> in call (one-shot-service? #f)
+                      ;; Until this bug is fixed, we eschew its usage here and instead "cd" our way
+                      ;; to the correct directory in the command above.
+                      ;; Once the bug is solved in mainstream, do it properly here.
+                      ;; #:directory cwd
                       #:user (passwd:name (getpw    (stat:uid (stat #$cwd))))
                       #:group (group:name (getgrgid (stat:gid (stat #$cwd))))
                       #:log-file #$(string-append "/var/log/" name ".log")))
