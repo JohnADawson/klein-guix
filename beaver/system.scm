@@ -1108,7 +1108,6 @@ The user/group under which CMD is run is the owner of CWD."
             (start #~(make-forkexec-constructor
                       (list #$(file-append
                                bash
-                               ;;"/bin/bash") "-c" "echo coucou 2>/var/lib/handsonpython/toto 1>&2")
                                "/bin/bash") "-c" #$(string-append
                                                     "source /run/current-system/profile/etc/profile; "
                                                     cmd))
