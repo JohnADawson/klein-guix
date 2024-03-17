@@ -1221,6 +1221,8 @@ then
       exit 1
    fi
 fi
+# Probably redundant with the #:user and #:group argument
+# given to make-forkexec-constructor
 chown \"$owner:$group\" \"$socket\"
 chmod \"$mode\" \"$socket\"
 wait
@@ -1232,8 +1234,9 @@ wait
                        #$group
                        #$mode
                        )
+                      ;; Probably redundant with the chown in 9pserve.sh
                       #:user #$user
-                      ;;#:group group
+                      #:group #$group
                       #:log-file #$(string-append "/var/log/" (symbol->string name) ".log")
                       ))
             (stop #~(make-kill-destructor)))))))
