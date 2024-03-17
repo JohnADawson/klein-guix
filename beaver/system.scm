@@ -20,6 +20,7 @@
   #:use-module (gnu system setuid)
   #:use-module (gnu packages tls)
   #:use-module (gnu packages bash)
+  #:use-module (gnu packages lsof)
   #:use-module (gnu packages linux)
   #:use-module (gnu packages admin)
   #:use-module (gnu packages version-control)
@@ -1157,20 +1158,80 @@ PACKAGES are available in the profile at PROFILE."
                                      "install" (string-append "--profile=" #$profile)
                                      #$@packages))))))))
 
-(define* (os/9p-serve os src dest #:key (name #f))
+(define* (os/9p-serve os dir socket #:key
+                      (user "nobody") (read-write "0")
+                      (owner "nobody") (group "nogroup") (mode "700")
+                      (name #f))
   "Return a copy of OS, adding a shepherd service that runs a 9P server
-announcing itself on dest. Connected clients will be given access to src."
+serving DIR on SOCKET.
+
+Access control works by first choosing the least privileged USER possible to
+run the service, setting READ-WRITE to #t only if necessary, and choosing the
+appropriate OWNER, GROUP and MODE for the socket.
+
+There is no 9P authentication. Users able to rw the socket will be able to act
+on behalf of USER via the 9P server."
   (->
    os
-   (os/mkdir-p src)
-   (os/mkdir-p (dirname dest))
-   (packages go-github-com-hugelgupf-p9-cmd-p9ufs)
-   (os/shepherd-service
-    (string-append
-     "p9ufs --root=" src " -v --unix '" dest "'")
-    src
-    #:name (or name
-               (string-append "9p:" (basename src "/") "TO" (basename dest "/"))))))
+   (os/mkdir-p dir)
+   (os/mkdir-p (dirname socket))
+   (packages go-github-com-hugelgupf-p9-cmd-p9ufs lsof)
+   (extend-service
+    shepherd-root
+    (list (shepherd-service
+           (documentation (string-append "Serve " dir " on " socket))
+            (requirement '(user-homes))
+            (provision (list name))
+            (start #~(make-forkexec-constructor
+                      (list
+                       #$(file-append bash "/bin/bash")
+                       #$(plain-file "9pserve.sh" "set -euxo pipefail
+dir=\"$1\"
+socket=\"$2\"
+read_write=\"$3\"
+owner=\"$4\"
+group=\"$5\"
+mode=\"$6\"
+
+if [ -S \"$socket\" ] && ! lsof \"$socket\" > /dev/null
+then
+    rm \"$socket\"
+fi
+if [ \"$read_write\" == \"0\" ]
+then
+    container_arg=\"--expose=$dir\"
+else
+    container_arg=\"--share=$dir\"
+fi
+guix shell --container \"$container_arg\" \
+    --share=\"$(dirname \"$socket\")\" \
+    go-github-com-hugelgupf-p9-cmd-p9ufs -- \
+    p9ufs --root=\"$dir\" -v --unix \"$socket\" &
+sleep 1;
+if ! [ -S \"$socket\" ];
+then
+   sleep 10;
+   if ! [ -S \"$socket\" ]
+   then
+      exit 1
+   fi
+fi
+chown \"$owner:$group\" \"$socket\"
+chmod \"$mode\" \"$socket\"
+wait
+")
+                       #$dir
+                       #$socket
+                       #$read-write
+                       #$owner
+                       #$group
+                       #$mode
+                       )
+                      #:user #$user
+                      ;;#:group group
+                      #:log-file #$(string-append "/var/log/" (symbol->string name) ".log")
+                      ))
+            (stop #~(make-kill-destructor)))))))
 
 (define (listen/finger os)
   "Return a copy of OS, in which listen's finger (tcp79) service is active."
