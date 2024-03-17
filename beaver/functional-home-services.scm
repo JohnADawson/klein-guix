@@ -1,6 +1,7 @@
 (define-module (beaver functional-home-services)
    #:use-module (gnu home)
    #:use-module (gnu home services)
+   #:use-module (gnu services)
    #:export (add-service extend-service modify-service remove-service
                          service-configuration))
 
