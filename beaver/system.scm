@@ -1175,7 +1175,7 @@ on behalf of USER via the 9P server."
    os
    (os/mkdir-p dir)
    (os/mkdir-p (dirname socket))
-   (packages go-github-com-hugelgupf-p9-cmd-p9ufs lsof)
+   (packages go-github-com-hugelgupf-p9-cmd-p9ufs lsof coreutils)
    (extend-service
     shepherd-root
     (list (shepherd-service
@@ -1186,6 +1186,7 @@ on behalf of USER via the 9P server."
                       (list
                        #$(file-append bash "/bin/bash")
                        #$(plain-file "9pserve.sh" "set -euxo pipefail
+. /run/current-system/profile/etc/profile
 dir=\"$1\"
 socket=\"$2\"
 read_write=\"$3\"
