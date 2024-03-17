@@ -1242,7 +1242,8 @@ wait
    (os/mkdir-p "/srv/finger"           #:mode #o1775 #:owner "finger"   #:group "users")
    (os/mkdir-p "/var/log/listen/tcp79" #:mode #o755  #:owner "listen"   #:group "users")
    (os/mkdir-p "/run/listen/tcp79"     #:mode #o1775 #:owner "listen"   #:group "users")
-   (os/9p-serve "/srv/finger/" "/srv/9p/finger" #:name "9p-finger")
+   (os/9p-serve "/srv/finger/" "/srv/9p/finger" #:name '9p-finger
+                #:user "listen" #:owner "listen" #:group "listen" #:mode "700")
    (extend-service
     activation
     #~(begin
