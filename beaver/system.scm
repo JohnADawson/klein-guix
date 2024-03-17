@@ -1185,8 +1185,11 @@ on behalf of USER via the 9P server."
             (start #~(make-forkexec-constructor
                       (list
                        #$(file-append bash "/bin/bash")
-                       #$(plain-file "9pserve.sh" "set -euxo pipefail
+                       #$(plain-file "9pserve.sh" "
+# It is kind of odd that we have to source the system's profile
+# I would have expected it to be the default profile for shepherd services
 . /run/current-system/profile/etc/profile
+set -euxo pipefail
 dir=\"$1\"
 socket=\"$2\"
 read_write=\"$3\"
