@@ -1299,6 +1299,7 @@ wait
           (delete-file "/srv/finger/snail"))
         (symlink #$(file-append fingerd "/bin/fingerd/snail") "/srv/finger/snail")))
    (os/profile "/run/listen/tcp79/snail.profile"
+               #:name "snail-profile"
                #:packages '("pv" "asp"))))
 
 (define* (listen/finger/user-default os #:key
