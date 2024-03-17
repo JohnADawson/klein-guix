@@ -582,8 +582,8 @@ access control to ports.")
       (license license:agpl3+))))
 
 (define-public fingerd
-  (let ((revision "3")
-        (commit "de0b8772cb3b0fab2db5a9539934f177bfbb4c5c"))
+  (let ((revision "4")
+        (commit "892770e52be492b498d514ba3383c16d269857b8"))
     (package
       (name "fingerd")
       (version (git-version "20240311" revision commit))
@@ -595,7 +595,7 @@ access control to ports.")
                (commit commit)))
          (file-name (git-file-name name version))
          (sha256
-          (base32 "0ghfpb2c70nq7sxi1r1a3y6ar7fipv01zs9p8hmd15wsma2nchvf"))))
+          (base32 "1aj2g8ja6f8kzj1k8m6jbmlia6n5h32125c6h3bbhdifw48xf1yh"))))
       (build-system copy-build-system)
       (arguments
        `(#:install-plan '(("./" "bin/fingerd"))
