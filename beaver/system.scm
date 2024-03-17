@@ -1319,4 +1319,4 @@ default USER script in /srv/finger/. If something already exists, it is not over
                 activation
                 #~(unless (file-exists? (string-append "/srv/finger/" #$(car u)))
                     (symlink #$(file-append fingerd "/bin/fingerd/default_script")
-                             (string-append "/srv/finger/" #$user)))))))))
+                             (string-append "/srv/finger/" #$(car u))))))))))
