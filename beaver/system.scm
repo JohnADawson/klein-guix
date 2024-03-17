@@ -1193,9 +1193,10 @@ owner=\"$4\"
 group=\"$5\"
 mode=\"$6\"
 
+cd \"$dir\"
 if [ -S \"$socket\" ] && ! lsof \"$socket\" > /dev/null
 then
-    rm \"$socket\"
+    rm -f \"$socket\"
 fi
 if [ \"$read_write\" == \"0\" ]
 then
@@ -1205,7 +1206,7 @@ else
 fi
 guix shell --container \"$container_arg\" \
     --share=\"$(dirname \"$socket\")\" \
-    go-github-com-hugelgupf-p9-cmd-p9ufs -- \
+    --profile=/run/current-system/profile -- \
     p9ufs --root=\"$dir\" -v --unix \"$socket\" &
 sleep 1;
 if ! [ -S \"$socket\" ];
