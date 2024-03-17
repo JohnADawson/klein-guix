@@ -1315,8 +1315,8 @@ default USER script in /srv/finger/. If something already exists, it is not over
           ;; Create the user's script and carry on
           (rec (cdr u)
                (extend-service
-                activation
                 os
+                activation
                 #~(unless (file-exists? (string-append "/srv/finger/" #$user))
                     (symlink #$(file-append fingerd "/bin/fingerd/default_script")
                              (string-append "/srv/finger/" #$user)))))))))
