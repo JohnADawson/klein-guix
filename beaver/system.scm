@@ -691,8 +691,14 @@ Match User git
     PermitEmptyPasswords yes
     AllowAgentForwarding no
     AllowTcpForwarding no
+    AllowStreamLocalForwarding no
+    PermitOpen none
     PermitTunnel no
+    PermitTTY no
     X11Forwarding no
+    ForceCommand /usr/bin/git-shell -c \"$SSH_ORIGINAL_COMMAND\"
+    Subsystem sftp /dev/null
+"))))
 
 (define (os/hostname os name)
     "Return a copy of OS (an operating-system) edited in such a way that its
