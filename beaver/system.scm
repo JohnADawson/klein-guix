@@ -1331,7 +1331,7 @@ default USER script in /srv/finger/. If something already exists, it is not over
                  #:user "git" #:owner "listen" #:group "listen" #:mode "700")
     (os/profile "/run/listen/tcp9418/profile"
                 #:name "git-profile"
-                #:packages '("git" "util-linux-with-udev" "coreutils" "bash" "socat"
+                #:packages '("git" "iproute2" "coreutils" "bash" "socat"
                              "the-dam-org-f29p"))
     (extend-service
      activation
