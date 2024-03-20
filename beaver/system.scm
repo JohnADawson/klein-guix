@@ -72,6 +72,7 @@
             listen/finger/inspect
             listen/finger/snail
             listen/finger/user-default
+            listen/git-daemon
             ->
             ))
 
@@ -1257,7 +1258,8 @@ wait
                #:packages '("python" "the-dam-org-f29p"))))
 
 (define (listen/finger/hello os)
-  "Return a copy of OS, in which listen's finger (tcp79)'s hello endpoint is active."
+  "Return a copy of OS, in which listen's finger (tcp79)'s hello endpoint is
+active."
    (extend-service
     os
     activation
@@ -1313,3 +1315,43 @@ default USER script in /srv/finger/. If something already exists, it is not over
                             "-h" ;; We chown the link itself, not the target
                             (string-append #$(car u) ":users")
                             (string-append "/srv/finger/" #$(car u))))))))))
+
+(define (listen/git-daemon os)
+  ;; As a workaround for this bug: https://issues.guix.gnu.org/64648 we
+  ;; provide anonymous git:// access as well, for all repos in /srv/git.
+  ;; This is far from ideal. I would like to use SSH only as provided in os/git.
+  "Return a copy of OS, in which listen's git daemon (tcp9418) service is active."
+  (->
+   os
+   ;; Assume user and group git were created elsewhere, typically with os/git.
+   ;; Same for /srv/git.
+    (os/mkdir-p "/var/log/listen/tcp9418" #:mode #o755  #:owner "listen"   #:group "git")
+    (os/mkdir-p "/run/listen/tcp9418"     #:mode #o1770 #:owner "listen"   #:group "git")
+    (os/9p-serve "/srv/git/" "/srv/9p/git" #:name '9p-git
+                 #:user "git" #:owner "listen" #:group "listen" #:mode "700")
+    (os/profile "/run/listen/tcp9418/profile"
+                #:name "git-profile"
+                #:packages '("git util-linux-with-udev coreutils bash socat"))
+    (extend-service
+     activation
+     #~(begin
+         (when (file-exists? "/srv/listen/tcp9418")
+           (delete-file "/srv/listen/tcp9418"))
+         (symlink #$(file-append coreutils "/bin/true")           "/srv/listen/tcp9418")
+         (when (file-exists? "/srv/listen/tcp9418.namespace")
+           (delete-file "/srv/listen/tcp9418.namespace"))
+         (copy-file
+          #$(plain-file "git-daemon.sh"
+                        "#!/usr/bin/env bash
+set -euxo pipefail
+mkdir -p /srv/git
+f29p unix!/srv/9p/git /srv/git &
+ip link set lo up
+git daemon --base-path=/srv/git&
+exec socat -dd UNIX-listen:/run/socket,fork TCP-CONNECT:127.0.0.1:9418
+")
+          "/srv/listen/tcp9418.namespace")
+         (chown "/srv/listen/tcp9418.namespace"
+                (vector-ref (getpw "git") 2)
+                (vector-ref (getgr "listen") 2))
+         (chmod "/srv/listen/tcp9418.namespace" #o775)))))
