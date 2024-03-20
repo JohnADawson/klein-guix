@@ -1055,7 +1055,8 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
       (extend-service boot  ;; Cleanup /run/listen at boot time (which is
                             ;; before activation time when it is created)
                       (with-imported-modules '((guix build utils))
-                        #~(delete-file-recursively "/run/listen")))
+                        #~(when (stat "/run/listen" #f)
+                            (delete-file-recursively "/run/listen"))))
       (create-or-chmod-listen-scripts-and-dirs
        (append
         (share-ports-fairly (users-in-group os "users"))
