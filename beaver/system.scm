@@ -696,7 +696,6 @@ Match User git
     PermitTunnel no
     PermitTTY no
     X11Forwarding no
-    ForceCommand git-shell -c \"$SSH_ORIGINAL_COMMAND\"
     Subsystem sftp /dev/null
 "))))
 
