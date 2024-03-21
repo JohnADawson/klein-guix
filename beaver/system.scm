@@ -1221,10 +1221,11 @@ on behalf of USER via the 9P server."
 set -euxo pipefail
 dir=\"$1\"
 socket=\"$2\"
-read_write=\"$3\"
-owner=\"$4\"
-group=\"$5\"
-mode=\"$6\"
+user=\"$3\"
+read_write=\"$4\"
+owner=\"$5\"
+group=\"$6\"
+mode=\"$7\"
 
 cd \"$dir\"
 if [ -S \"$socket\" ]
@@ -1271,6 +1272,7 @@ wait
 ")
                        #$dir
                        #$_socket
+                       #$user
                        #$read-write
                        #$owner
                        #$group
