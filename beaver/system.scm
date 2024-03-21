@@ -1187,10 +1187,18 @@ group=\"$5\"
 mode=\"$6\"
 
 cd \"$dir\"
-if [ -S \"$socket\" ] && ! lsof \"$socket\" > /dev/null
+if [ -S \"$socket\" ]
 then
-    rm -f \"$socket\"
+    if ! lsof \"$socket\" > /dev/null
+    then
+        # Socket exists but nobody is listening on it: remove it
+        rm -f \"$socket\"
+    else
+        echo Socket $socket exists and somebody is listening on it. Killing myself
+        exit 1
+    fi
 fi
+# At this point the socket does not exist, unless there is a race condition
 if [ \"$read_write\" == \"0\" ]
 then
     container_arg=\"--expose=$dir\"
@@ -1212,13 +1220,15 @@ then
    sleep 10;
    if ! [ -S \"$socket\" ]
    then
+      echo The socket $socket did not appear, killing myself
       exit 1
    fi
 fi
-# Probably redundant with the #:user and #:group argument
-# given to make-forkexec-constructor
+# Redundant with the #:user and #:group argument
+# given to make-forkexec-constructor unless owner != user
 chown \"$owner:$group\" \"$socket\"
 chmod \"$mode\" \"$socket\"
+echo $p9ufs_pid > \"$socket\".pid
 wait
 ")
                        #$dir
@@ -1229,6 +1239,7 @@ wait
                        #$mode
                        )
                       ;; Probably redundant with the chown in 9pserve.sh
+                      #:pid-file (string-append socket ".pid")
                       #:user #$user
                       #:group #$group
                       #:log-file #$(string-append "/var/log/" (symbol->string name) ".log")
