@@ -1278,6 +1278,9 @@ wait
                        )
                       ;; Probably redundant with the chown in 9pserve.sh
                       #:pid-file #$(string-append _socket ".pid")
+                      #:pid-file-timeout 15  ;; The default is too short, the
+                                             ;; service is killed during the
+                                             ;; 'sleep 10'.
                       #:group #$group
                       #:log-file #$(string-append "/var/log/" (symbol->string name) ".log")
                       ))
