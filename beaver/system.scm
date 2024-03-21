@@ -1010,27 +1010,66 @@ I wish it included more batteries."
                         (symlink target link-name))))))
               lines))))))
 
+(define (listen-requirements->shepherd-service requirements)
+  "Return a sherpherd service from the list of requirements that makes up the
+listen-requirements-service-type configuration"
+  (list
+   (shepherd-service
+    (documentation "Dummy service collecting listen's requirements")
+    (requirement requirements)
+    (provision '(listen-services))
+    (one-shot? #t)
+    (start #~(lambda _ #t))
+    (stop  #~(lambda _ #t)))))
+
+(define listen-requirements-service-type
+  (service-type
+   (name 'listen-requirements)
+   (description "Collect the shepherd requirements of listen")
+   (extensions
+    (list
+     (service-extension shepherd-root-service-type listen-requirements->shepherd-service)))
+   (default-value '())))
+
+(define (register-listen-service os service-name)
+  "Register SERVICE-NAME as a requirement to be started before listen can start.
+
+Typically useful for making sure that 9P servers and guix profiles are there
+before listen services need them."
+   (operating-system
+     (inherit os)
+     (services
+      (modify-services (operating-system-user-services os)
+        (listen-requirements-service-type config => (cons service-name config))))))
+
 (define (listen-shepherd os)
   "Return a copy of OS, adding a shepherd service that launches the listen script at boot.
 
 The script ought to be run in a container, but complex interaction between
 capabilities and container prevented me from achieving that goal, so the
 script is just run normally. (FIXME)"
-  (extend-service
+  (->
    os
-   shepherd-root
-   (list (shepherd-service
-          (documentation "Run the listen daemon, rev 2")
-          (requirement '(guix-daemon networking listen-default-profile))
-          (provision '(listen))
-          (start #~(make-forkexec-constructor
-                    (list #$(file-append listen "/bin/listen"))
-                    #:user "listen"
-                    #:group "listen"
-                    #:environment-variables '("HOME=/run/listen")
-                    #:pid-file "/run/listen/listen.pid"
-                    #:log-file "/var/log/listen/listen.log"))
-          (stop #~(make-kill-destructor))))))
+   (extend-service
+    shepherd-root
+    (list
+     (shepherd-service
+      (documentation "Run the listen daemon, rev 3")
+      (requirement '(guix-daemon ;; Needed because listen calls guix
+                     networking ;; listen listens on ports
+                     listen-services))  ;; Dummy service that must
+      ;; be started before listen can
+      ;; start
+      (provision '(listen))
+      (start #~(make-forkexec-constructor
+                (list #$(file-append listen "/bin/listen"))
+                #:user "listen"
+                #:group "listen"
+                #:environment-variables '("HOME=/run/listen")
+                #:pid-file "/run/listen/listen.pid"
+                #:log-file "/var/log/listen/listen.log"))
+      (stop #~(make-kill-destructor)))))
+   (add-service listen-requirements)))
 
 (define* (os/listen os #:key (domain "the-dam.org"))
   "Return a copy of OS (an operating-system) edited in such a way that the listen
@@ -1050,7 +1089,7 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
               (symlink #$(file-append listen "/bin/listen.namespace")
                        "/srv/listen/listen.namespace"))))
       (os/profile "/run/listen/profile"
-                  #:name "listen-default-profile"
+                  #:name 'default-listen-profile
                   #:packages '("guix" "util-linux-with-udev" "bash"
                                "coreutils" "socat"))
       (extend-service boot  ;; Cleanup /run/listen at boot time (which is
@@ -1083,7 +1122,8 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
        #:toplevel domain)
       (create-service-aliases)
       ;; Shepherd service
-      (listen-shepherd)))
+      (listen-shepherd)
+      (register-listen-service 'default-listen-profile)))
 
 (define* (os/shepherd-service os cmd cwd #:key (name #f))
   "Return a copy of OS, adding a shepherd service that launches CMD in CWD.
@@ -1133,14 +1173,14 @@ The user/group under which CMD is run is the owner of CWD."
   "Return a copy of OS (an operating-system) edited in such a way that the given
 PACKAGES are available in the profile at PROFILE."
   (let [(name (or name
-                  (string-append "profile:" (basename profile))))]
+                  (string->symbol (string-append "profile:" (basename profile)))))]
     (extend-service
      os
      shepherd-root
      (list (shepherd-service
             (documentation (string-append "Create profile: " profile))
             (requirement '(user-homes networking guix-daemon))
-            (provision (list (string->symbol name)))
+            (provision (list name))
             (one-shot? #t)
             (start #~(lambda _
                              (invoke "/root/.config/guix/current/bin/guix"
@@ -1257,6 +1297,7 @@ wait
    (os/mkdir-p "/run/listen/tcp79"     #:mode #o1775 #:owner "listen"   #:group "users")
    (os/9p-serve "/srv/finger/" "/srv/9p/finger" #:name '9p-finger
                 #:user "listen" #:owner "listen" #:group "listen" #:mode "700")
+   (register-listen-service '9p-finger)
    (extend-service
     activation
     #~(begin
@@ -1265,8 +1306,9 @@ wait
         (unless (file-exists? "/srv/listen/tcp79.namespace")
           (symlink #$(file-append fingerd "/bin/fingerd/tcp79.namespace") "/srv/listen/tcp79.namespace"))))
    (os/profile "/run/listen/tcp79/profile"
-               #:name "finger-profile"
-               #:packages '("python" "the-dam-org-f29p"))))
+               #:name 'finger-profile
+               #:packages '("python" "the-dam-org-f29p"))
+   (register-listen-service 'finger-profile)))
 
 (define (listen/finger/hello os)
   "Return a copy of OS, in which listen's finger (tcp79)'s hello endpoint is
@@ -1300,8 +1342,9 @@ active."
           (delete-file "/srv/finger/snail"))
         (symlink #$(file-append fingerd "/bin/fingerd/snail") "/srv/finger/snail")))
    (os/profile "/run/listen/tcp79/snail.profile"
-               #:name "snail-profile"
-               #:packages '("pv" "asp"))))
+               #:name 'snail-profile
+               #:packages '("pv" "asp"))
+   (register-listen-service 'snail-profile)))
 
 (define* (listen/finger/user-default os #:key
                                      (users #f)
@@ -1340,10 +1383,12 @@ default USER script in /srv/finger/. If something already exists, it is not over
     (os/mkdir-p "/run/listen/tcp9418"     #:mode #o1770 #:owner "listen"   #:group "git")
     (os/9p-serve "/srv/git/" "/srv/9p/git" #:name '9p-git
                  #:user "git" #:owner "listen" #:group "listen" #:mode "700")
+    (register-listen-service '9p-git)
     (os/profile "/run/listen/tcp9418/profile"
-                #:name "git-profile"
+                #:name 'git-profile
                 #:packages '("git" "iproute2" "coreutils" "bash" "socat"
                              "the-dam-org-f29p"))
+    (register-listen-service 'git-profile)
     (extend-service
      activation
      #~(begin
