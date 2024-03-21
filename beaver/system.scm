@@ -1245,7 +1245,7 @@ then
 else
     container_arg=\"--share=$dir\"
 fi
-guix shell --container \"$container_arg\" \
+sudo -u \"$user\" guix shell --container \"$container_arg\" \
     --share=\"$(dirname \"$socket\")\" \
     --profile=/run/current-system/profile -- \
     p9ufs --root=\"$dir\" -v --unix \"$socket\" &
@@ -1264,8 +1264,6 @@ then
       exit 1
    fi
 fi
-# Redundant with the #:user and #:group argument
-# given to make-forkexec-constructor unless owner != user
 chown \"$owner:$group\" \"$socket\"
 chmod \"$mode\" \"$socket\"
 echo $p9ufs_pid > \"$socket\".pid
@@ -1280,7 +1278,6 @@ wait
                        )
                       ;; Probably redundant with the chown in 9pserve.sh
                       #:pid-file #$(string-append _socket ".pid")
-                      #:user #$user
                       #:group #$group
                       #:log-file #$(string-append "/var/log/" (symbol->string name) ".log")
                       ))
