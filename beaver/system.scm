@@ -1279,7 +1279,7 @@ wait
                        #$mode
                        )
                       ;; Probably redundant with the chown in 9pserve.sh
-                      #:pid-file (string-append _socket ".pid")
+                      #:pid-file #$(string-append _socket ".pid")
                       #:user #$user
                       #:group #$group
                       #:log-file #$(string-append "/var/log/" (symbol->string name) ".log")
