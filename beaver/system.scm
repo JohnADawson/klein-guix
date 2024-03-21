@@ -1365,7 +1365,7 @@ default USER script in /srv/finger/. If something already exists, it is not over
                 #~(unless (file-exists? (string-append "/srv/finger/" #$(car u)))
                     (symlink #$(file-append fingerd "/bin/fingerd/default_script")
                              (string-append "/srv/finger/" #$(car u)))
-                    (invoke "chown"
+                    (invoke #$(file-append coreutils "/bin/chown")
                             "-h" ;; We chown the link itself, not the target
                             (string-append #$(car u) ":users")
                             (string-append "/srv/finger/" #$(car u))))))))))
