@@ -1406,7 +1406,7 @@ set -euxo pipefail
 mkdir -p /srv/git
 f29p unix!/srv/9p/git /srv/git &
 ip link set lo up
-git daemon --base-path=/srv/git&
+git daemon --base-path=/srv/git --export-all&
 exec socat -dd UNIX-listen:/run/socket,fork TCP-CONNECT:127.0.0.1:9418
 ")
           "/srv/listen/tcp9418.namespace")
