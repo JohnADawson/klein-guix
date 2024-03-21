@@ -1249,7 +1249,7 @@ guix shell --container \"$container_arg\" \
     --share=\"$(dirname \"$socket\")\" \
     --profile=/run/current-system/profile -- \
     p9ufs --root=\"$dir\" -v --unix \"$socket\" &
-p9ufs_pid=$?
+p9ufs_pid=$!
 cleanup () {
      kill -9 \"$p9ufs_pid\"
 }
