@@ -1187,12 +1187,12 @@ PACKAGES are available in the profile at PROFILE."
                                      "install" (string-append "--profile=" #$profile)
                                      #$@packages))))))))
 
-(define* (os/9p-serve os dir socket #:key
+(define* (os/9p-serve os dir _socket #:key
                       (user "nobody") (read-write "0")
                       (owner "nobody") (group "nogroup") (mode "700")
                       (name #f))
   "Return a copy of OS, adding a shepherd service that runs a 9P server
-serving DIR on SOCKET.
+serving DIR on _SOCKET.
 
 Access control works by first choosing the least privileged USER possible to
 run the service, setting READ-WRITE to #t only if necessary, and choosing the
@@ -1203,12 +1203,12 @@ on behalf of USER via the 9P server."
   (->
    os
    (os/mkdir-p dir)
-   (os/mkdir-p (dirname socket))
+   (os/mkdir-p (dirname _socket))
    (packages go-github-com-hugelgupf-p9-cmd-p9ufs lsof coreutils)
    (extend-service
     shepherd-root
     (list (shepherd-service
-           (documentation (string-append "Serve " dir " on " socket))
+           (documentation (string-append "Serve " dir " on " _socket))
             (requirement '(user-homes))
             (provision (list name))
             (start #~(make-forkexec-constructor
@@ -1272,14 +1272,14 @@ echo $p9ufs_pid > \"$socket\".pid
 wait
 ")
                        #$dir
-                       #$socket
+                       #$_socket
                        #$read-write
                        #$owner
                        #$group
                        #$mode
                        )
                       ;; Probably redundant with the chown in 9pserve.sh
-                      #:pid-file (string-append socket ".pid")
+                      #:pid-file (string-append _socket ".pid")
                       #:user #$user
                       #:group #$group
                       #:log-file #$(string-append "/var/log/" (symbol->string name) ".log")
