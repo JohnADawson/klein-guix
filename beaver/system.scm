@@ -1169,7 +1169,8 @@ The user/group under which CMD is run is the owner of CWD."
            (delete-file "/srv/listen/tcp7"))
          (symlink #$(file-append coreutils "/bin/cat") "/srv/listen/tcp7"))))
 
-(define* (os/profile os profile #:key (packages '()) (name #f) (user "root") (group "root"))
+(define* (os/profile os profile #:key (packages '())
+                     (name #f) (user "root") (group "root"))
   "Return a copy of OS (an operating-system) edited in such a way that the given
 PACKAGES are available in the profile at PROFILE."
   (let [(name (or name

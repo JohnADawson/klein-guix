@@ -18,7 +18,8 @@
             home/zsh
             home/mkdir-p
             home/shepherd-service
-            home/9p-serve))
+            home/9p-serve
+            home/profile))
 
 ;; From https://gist.github.com/emanon-was/ed12f6023e2d6328334a
 (define-syntax ->
@@ -223,3 +224,25 @@ wait
                       #:log-file #$(string-append home-directory "/var/log/" (symbol->string name) ".log")
                       ))
             (stop #~(make-kill-destructor))))))))
+
+(define* (home/profile h profile #:key (packages '()) (name #f))
+  "Return a copy of H edited in such a way that the given
+PACKAGES are available in the profile at PROFILE."
+  (let* [(home-directory (or (getenv "HOME") (passwd:dir passwd)))
+         (profile (if (char=? (string-ref profile 0) #\/)
+                  profile
+                  (string-append home-directory "/" profile)))
+         (name (or name
+                   (string->symbol (string-append "profile:" (basename profile)))))]
+    (extend-service
+     h
+     shepherd
+     (list (shepherd-service
+            (documentation (string-append "Create profile: " profile))
+            (requirement '())
+            (provision (list name))
+            (one-shot? #t)
+            (start #~(lambda _
+                             (invoke (string-append #$home-directory "/.config/guix/current/bin/guix")
+                                     "install" (string-append "--profile=" #$profile)
+                                     #$@packages))))))))
