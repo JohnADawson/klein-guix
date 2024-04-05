@@ -8,6 +8,9 @@
   #:use-module (gnu home services shepherd)
   #:use-module (gnu packages shells)
   #:use-module (gnu packages bash)
+  #:use-module (gnu packages lsof)
+  #:use-module (gnu packages base)
+  #:use-module (gnu packages package-management)
   #:use-module (guix gexp)
   #:export (->
             packages
@@ -121,19 +124,102 @@ CMD is a shell line, given to bash -c after sourcing the home profile."
                                                         #$name ".log' 2>&1"))))
                 (stop #~(make-kill-destructor))))))))))
 
-(define (home/9p-serve h src dest)
+(define* (home/9p-serve h dir _socket #:key
+                       (read-write "0")
+                       (group "users")
+                       (mode "700") (name #f))
   "Return a copy of H, adding a shepherd service that runs a 9P server
-announcing itself on dest. Connected clients will be given access to src."
+serving DIR on _SOCKET.
+
+Access control works by setting READ-WRITE to #t only if necessary, and
+choosing the appropriate GROUP and MODE for the socket.
+
+There is no 9P authentication. Users able to rw the socket will be able to act
+on your behalf via the 9P server."
   (let* [(home-directory (or (getenv "HOME") (passwd:dir passwd)))
-         (src (if (char=? (string-ref src 0) #\/)
-                  src
-                  (string-append home-directory "/" src)))]
+         (dir (if (char=? (string-ref dir 0) #\/)
+                  dir
+                  (string-append home-directory "/" dir)))]
     (->
      h
-     (home/mkdir-p src)
-     (home/mkdir-p (dirname dest))
-     (packages go-github-com-hugelgupf-p9-cmd-p9ufs)
-     (home/shepherd-service
-      (string-append
-       "p9ufs --root=" src " -v --unix '" dest "'")
-      #:name (string-append "9p:" (basename src "/") "TO" (basename dest "/"))))))
+     (home/mkdir-p dir)
+     (home/mkdir-p (dirname _socket))
+     (home/mkdir-p (string-append home-directory "/var/log/"))
+     (packages go-github-com-hugelgupf-p9-cmd-p9ufs lsof coreutils)
+     (extend-service
+      shepherd
+      (list (shepherd-service
+             (documentation (string-append "Serve " dir " on " _socket))
+             (requirement '())
+             (provision (list name))
+             (start #~(make-forkexec-constructor
+                       (list
+                        #$(file-append bash "/bin/bash")
+                        #$(plain-file "9pserve.sh" "
+# It is kind of odd that we have to source the user's profile
+# I would have expected it to be the default profile for shepherd services
+.  ~/.guix-home/profile/etc/profile
+set -euxo pipefail
+dir=\"$1\"
+socket=\"$2\"
+read_write=\"$3\"
+group=\"$4\"
+mode=\"$5\"
+
+cd \"$dir\"
+if [ -S \"$socket\" ]
+then
+    if ! lsof \"$socket\" > /dev/null
+    then
+        # Socket exists but nobody is listening on it: remove it
+        rm -f \"$socket\"
+    else
+        echo Socket $socket exists and somebody is listening on it. Killing myself
+        exit 1
+    fi
+fi
+# At this point the socket does not exist, unless there is a race condition
+if [ \"$read_write\" == \"0\" ]
+then
+    container_arg=\"--expose=$dir\"
+else
+    container_arg=\"--share=$dir\"
+fi
+guix shell --container \"$container_arg\" \
+    --share=\"$(dirname \"$socket\")\" \
+    --profile=\"$HOME/.guix-home/profile\" -- \
+    p9ufs --root=\"$dir\" -v --unix \"$socket\" &
+p9ufs_pid=$!
+cleanup () {
+     kill -9 \"$p9ufs_pid\"
+}
+trap cleanup EXIT
+sleep 1;
+if ! [ -S \"$socket\" ];
+then
+   sleep 10;
+   if ! [ -S \"$socket\" ]
+   then
+      echo The socket $socket did not appear, killing myself
+      exit 1
+   fi
+fi
+chown \"$USER:$group\" \"$socket\"
+chmod \"$mode\" \"$socket\"
+echo $p9ufs_pid > \"$socket\".pid
+wait
+")
+                       #$dir
+                       #$_socket
+                       #$read-write
+                       #$group
+                       #$mode
+                       )
+                      ;; Probably redundant with the chown in 9pserve.sh
+                      #:pid-file #$(string-append _socket ".pid")
+                      #:pid-file-timeout 15  ;; The default is too short, the
+                                             ;; service is killed during the
+                                             ;; 'sleep 10'.
+                      #:log-file #$(string-append home-directory "/var/log/" (symbol->string name) ".log")
+                      ))
+            (stop #~(make-kill-destructor))))))))
