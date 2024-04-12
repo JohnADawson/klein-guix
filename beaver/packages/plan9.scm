@@ -15,8 +15,13 @@
   #:use-module ((guix licenses) #:prefix license:)
   #:use-module (beaver packages unix)
   #:use-module (gnu packages base)
+  #:use-module (gnu packages version-control)
+  #:use-module (gnu packages ncurses)
+  #:use-module (gnu packages lua)
   #:use-module (gnu packages linux)
   #:use-module (gnu packages admin)
+  #:use-module (gnu packages autotools)
+  #:use-module (gnu packages pkg-config)
   #:use-module (gnu packages golang)
   #:use-module (gnu packages golang-check)
   #:use-module (gnu packages golang-web)
@@ -642,4 +647,42 @@ appropriate script in /srv/finger.")
     (home-page "https://github.com/unofficial-mirror/u9fs")
     (description
      "The classic unix 9P server")
+    (license license:bsd-4))))
+
+(define-public diod
+ (let ((revision "0")
+       (commit "b4b5e8e00ed11b21d7fcf05a080dc054a8eac2d6"))
+   (package
+     (name "diod")
+     (version (git-version "20240412" revision commit))
+     (source (origin
+               (method git-fetch)
+               (uri (git-reference
+                     (url "https://github.com/chaos/diod/")
+                     (commit commit)))
+               (file-name (git-file-name name version))
+               (sha256
+                (base32
+                 "00bp3wi0dfyjckfs61nhfmfrncf8rbssa67qn1x7y7p1xkl7gz7n"))))
+    (build-system gnu-build-system)
+    (arguments
+     '(#:tests? #f
+       #:make-flags (list "CC=gcc" "LD=gcc")
+       #:phases
+       (modify-phases %standard-phases
+         (add-before 'bootstrap 'fake-git
+           ;; Easier to do it in scheme than to fix the original Makefile rule
+           (lambda* _
+             (invoke "git" "init")
+             (invoke "git" "add" ".")
+             (invoke "git" "config" "user.email" "you@example.com")
+             (invoke "git" "config" "user.name" "Your Name")
+             (invoke "git" "commit" "-m" "osef"))))))
+    (native-inputs
+     (list autoconf automake libtool perl pkg-config git))
+    (inputs (list ncurses lua))
+    (synopsis "diod is a multi-threaded, user space file server that speaks 9P2000.L protocol.")
+    (home-page "https://github.com/chaos/diod/")
+    (description
+     "diod")
     (license license:bsd-4))))
