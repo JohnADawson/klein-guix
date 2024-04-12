@@ -606,3 +606,41 @@ access control to ports.")
        "This script parse requests coming on its standard input and calls the
 appropriate script in /srv/finger.")
       (license license:agpl3+))))
+
+(define-public u9fs
+ (let ((revision "0")
+       (commit "d65923fd17e8b158350d3ccd6a4e32b89b15014a"))
+   (package
+     (name "u9fs")
+     (version (git-version "20240412" revision commit))
+     (source (origin
+               (method git-fetch)
+               (uri (git-reference
+                     (url "https://github.com/unofficial-mirror/u9fs.git")
+                     (commit commit)))
+               (file-name (git-file-name name version))
+               (sha256
+                (base32
+                 "0h06l7ciikp3gzrr550z0fyrfp3y2067dfd3rxxw0q95z4l6vhy1"))))
+    (build-system gnu-build-system)
+    (arguments
+     '(#:tests? #f
+       #:make-flags (list "CC=gcc" "LD=gcc")
+       #:phases
+       (modify-phases %standard-phases
+         (delete 'configure)
+         (replace 'install
+           ;; Easier to do it in scheme than to fix the original Makefile rule
+           (lambda* (#:key outputs #:allow-other-keys)
+             (let* ((out  (assoc-ref outputs "out"))
+                    (bin (string-append out "/bin"))
+                    (man4 (string-append out "/share/man/man4")))
+               (install-file "u9fs" bin)
+               (mkdir-p man4)
+               (copy-file "u9fs.man" (string-append man4 "/u9fs.4"))))))))
+    (native-inputs (list))
+    (synopsis "U9fs serves the Plan 9 protocol 9P from user-space on other operating systems.")
+    (home-page "https://github.com/unofficial-mirror/u9fs")
+    (description
+     "The classic unix 9P server")
+    (license license:bsd-4))))
