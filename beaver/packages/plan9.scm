@@ -686,3 +686,47 @@ appropriate script in /srv/finger.")
     (description
      "diod")
     (license license:bsd-4))))
+
+(define-public 9pfs
+ (let ((revision "0")
+       (commit "8b46ff1f802e44ef00c1dc0e498bf83f644e7c15"))
+   (package
+     (name "9pfs")
+     (version (git-version "20240412" revision commit))
+     (source (origin
+               (method git-fetch)
+               (uri (git-reference
+                     (url "https://github.com/ftrvxmtrx/9pfs")
+                     (commit commit)))
+               (file-name (git-file-name name version))
+               (sha256
+                (base32
+                 "0chy3yy4nfqw7l882i3qcq2fh1wxlwl5gpq97da1fl7ccrkgx1px"))))
+    (build-system gnu-build-system)
+    (arguments
+     '(#:tests? #f
+       #:make-flags (list "CC=gcc" "LD=gcc")
+       #:phases
+       (modify-phases %standard-phases
+         (delete 'configure)
+         (add-before 'build 'set-custom-flags
+           (lambda* (#:key inputs #:allow-other-keys)
+             (let ((fuse-path (assoc-ref inputs "fuse")))
+               (setenv "CFLAGS" (string-append "-I" fuse-path "/include/fuse3"))
+               (setenv "LDFLAGS" (string-append "-L" fuse-path "/lib -lfuse")))))
+         (replace 'install
+           ;; Easier to do it in scheme than to fix the original Makefile rule
+           (lambda* (#:key outputs #:allow-other-keys)
+             (let* ((out  (assoc-ref outputs "out"))
+                    (bin (string-append out "/bin"))
+                    (man1 (string-append out "/share/man/man1")))
+               (install-file "9pfs" bin)
+               (install-file "9pfs.1" man1)))))))
+    (native-inputs (list fuse-2 pkg-config))
+    (synopsis "9pfs mounts a 9P service using the FUSE file system driver. ")
+    (home-page "https://github.com/unofficial-mirror/u9fs")
+    (description
+     "It is a replacement for 9pfuse from plan9port. Unlike 9pfuse, it works
+equally well on Linux, OpenBSD, FreeBSD, and any other OS with a FUSE
+implementation.")
+    (license license:bsd-4))))
