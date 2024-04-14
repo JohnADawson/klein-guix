@@ -1309,7 +1309,7 @@ wait
           (symlink #$(file-append fingerd "/bin/fingerd/tcp79.namespace") "/srv/listen/tcp79.namespace"))))
    (os/profile "/run/listen/tcp79/profile"
                #:name 'finger-profile
-               #:packages '("python" "the-dam-org-f29p"))
+               #:packages '("python" "the-dam-org-f29p" "fuse"))
    (register-listen-service 'finger-profile)))
 
 (define (listen/finger/hello os)
@@ -1389,7 +1389,7 @@ default USER script in /srv/finger/. If something already exists, it is not over
     (os/profile "/run/listen/tcp9418/profile"
                 #:name 'git-profile
                 #:packages '("git" "iproute2" "coreutils" "bash" "socat"
-                             "the-dam-org-f29p"))
+                             "the-dam-org-f29p" "fuse"))
     (register-listen-service 'git-profile)
     (extend-service
      activation
