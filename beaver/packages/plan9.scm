@@ -730,3 +730,82 @@ appropriate script in /srv/finger.")
 equally well on Linux, OpenBSD, FreeBSD, and any other OS with a FUSE
 implementation.")
     (license license:bsd-4))))
+
+
+(define-public inferno
+ (let ((revision "1")
+       (commit "df575468ecf5f0cbbb154822f2fec4a6ad7eb2cb"))
+   (package
+     (name "inferno")
+     (version (git-version "20240412" revision commit))
+     (source (origin
+               (method git-fetch)
+               (uri (git-reference
+                     (url "https://github.com/edouardklein/inferno-os")
+                     (commit commit)))
+               (file-name (git-file-name name version))
+               (sha256
+                (base32
+                 "0jz13711f9z78zgl2fzyy1ckglbhzfjm50rpvm8xrxnz21xlf1fc"))))
+    (build-system gnu-build-system)
+    (arguments
+      '(#:tests? #f
+        #:phases
+        (modify-phases %standard-phases
+          (replace 'unpack
+            (lambda* (#:key source outputs #:allow-other-keys)
+              (let* ((out (assoc-ref outputs "out"))
+                     (inferno (string-append out "/inferno")))
+                (mkdir-p inferno)
+                (copy-recursively source inferno)
+                (chdir inferno)
+                #t)))
+          (replace 'patch-usr-bin-file
+            (lambda* (#:key native-inputs inputs #:allow-other-keys)
+              (let ((sh (string-append (assoc-ref inputs "bash") "/bin/sh")))
+                (substitute* "makemk.sh"
+                  (("#!/bin/sh") (string-append "#!" sh "\n")))
+                (substitute* "mkfiles/mkhost-Linux"
+                  (("/bin/sh") (string-append sh "\n")))
+                (substitute* "utils/mk/Posix.c"
+                  (("/bin/sh") sh)))))
+          (delete 'patch-source-shebangs)
+          (replace 'configure
+            (lambda* (#:key outputs #:allow-other-keys)
+              (let* ((out (assoc-ref outputs "out"))
+                     (inferno (string-append out "/inferno")))
+                (substitute* "mkconfig"
+                  [("ROOT=.*")
+                   (string-append "ROOT=" inferno "\n")]
+                  [("SYSHOST=.*")
+                   "SYSHOST=Linux\n"]
+                  [("OBJTYPE=.*")
+                   "OBJTYPE=386\n"]))))
+          (delete 'patch-generated-file-shebangs)
+          (replace 'build
+            (lambda* (#:key outputs #:allow-other-keys)
+              (invoke "./makemk.sh")
+              (setenv "PATH" (string-append
+                              (getcwd) "/Linux/386/bin:"
+                              (getenv "PATH")))
+              (invoke "mk" "nuke")
+              (invoke "mk" "install")
+              (mkdir-p "tmp")
+              (mkdir-p "n")
+              (mkdir-p "mnt")))
+          (delete 'install))))
+    (native-inputs (list libx11 libxext))
+    (synopsis "Inferno represents services and resources in a file-like name hiearchy. ")
+    (home-page "https://www.vitanuova.com/inferno/")
+    (description
+     "Inferno® is a distributed operating system, originally developed at Bell
+Labs, but now developed and maintained by Vita Nuova® as Free
+Software. Applications written in Inferno's concurrent programming language,
+Limbo, are compiled to its portable virtual machine code (Dis), to run
+anywhere on a network in the portable environment that Inferno
+provides. Unusually, that environment looks and acts like a complete operating
+system. Inferno represents services and resrouces in a file-like name
+hiearchy. Programs access them using only the file operations open,
+read/write, and close. `Files' are not just stored data, but represent
+devices, network and protocol interfaces, dynamic data sources, and services.")
+    (license license:bsd-4))))
