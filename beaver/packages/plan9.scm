@@ -93,7 +93,7 @@ The core is basically a few lines of bash.")
 
 (define-public go-github-com-u-root-uio-ulog
   (package
-    (name "go-github-com-u-root-uio-cp")
+    (name "go-github-com-u-root-uio-ulog")
     (version "0.0.0-20230305220412-3e8cd9d6bf63")
     (source (origin
               (method git-fetch)
