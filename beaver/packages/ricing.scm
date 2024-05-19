@@ -20,6 +20,24 @@
   #:use-module (gnu packages compton)
   )
 
+(define-public picom-next
+  (let ((revision "0")
+        (commit "97c14ee65dc6d140c53b246820a3d8e8fcaa9e71"))
+    (package
+      (inherit picom)
+      (name "picom-next")
+      (version (git-version "20240519" revision commit))
+      (source
+       (origin
+         (method git-fetch)
+         (uri (git-reference
+               (url "https://github.com/yshui/picom")
+               (commit commit)))
+         (sha256
+          (base32
+           "111v5qa3h0riw70084rq8zkbm72xysklndiymklvdvxjm9jwbady"))
+         (file-name (git-file-name name version)))))))
+
 (define-public picom-jonaburg
   (let ((revision "0")
         (commit "e3c19cd7d1108d114552267f302548c113278d45"))
