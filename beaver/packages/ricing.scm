@@ -20,9 +20,27 @@
   #:use-module (gnu packages compton)
   )
 
-(define-public picom-next
+(define-public picom-ftlabs
   (let ((revision "0")
-        (commit "97c14ee65dc6d140c53b246820a3d8e8fcaa9e71"))
+        (commit "df4c6a3d9b11e14ed7f3142540babea4c775ddb1"))
+    (package
+      (inherit picom)
+      (name "picom-ftlabs")
+      (version (git-version "20240519" revision commit))
+      (source
+       (origin
+         (method git-fetch)
+         (uri (git-reference
+               (url "https://github.com/yshui/picom")
+               (commit commit)))
+         (sha256
+          (base32
+           "0y89shsmw0qvxk4qmxss82hr2zibmk6hncnlkb05jb6jiv2r2qqn"))
+         (file-name (git-file-name name version)))))))
+
+(define-public picom-next
+  (let ((revision "1")
+        (commit "9a83982d7ef575b47df71bdc895d7a264f33c392"))
     (package
       (inherit picom)
       (name "picom-next")
@@ -35,7 +53,25 @@
                (commit commit)))
          (sha256
           (base32
-           "111v5qa3h0riw70084rq8zkbm72xysklndiymklvdvxjm9jwbady"))
+           "0wfi4nav2llprwxlgc4fzrj25hk9rdg3kychbq45zhhgljjpq2sf"))
+         (file-name (git-file-name name version)))))))
+
+(define-public picom-next
+  (let ((revision "1")
+        (commit "9a83982d7ef575b47df71bdc895d7a264f33c392"))
+    (package
+      (inherit picom)
+      (name "picom-next")
+      (version (git-version "20240519" revision commit))
+      (source
+       (origin
+         (method git-fetch)
+         (uri (git-reference
+               (url "https://github.com/yshui/picom")
+               (commit commit)))
+         (sha256
+          (base32
+           "0wfi4nav2llprwxlgc4fzrj25hk9rdg3kychbq45zhhgljjpq2sf"))
          (file-name (git-file-name name version)))))))
 
 (define-public picom-jonaburg
