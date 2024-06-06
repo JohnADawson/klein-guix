@@ -42,8 +42,10 @@
             %cert-fullchain
             %cert-privkey
             https-reverse-proxy
+            httpx-reverse-proxy
             http-static-content
             https-static-content
+            httpx-static-content
             mumble
             users
             groups
