@@ -410,6 +410,40 @@ functions."
             (ssl-certificate fullchain-path)
             (ssl-certificate-key privkey-path))))))
 
+
+(define* (httpx-reverse-proxy os #:key
+                              from-host
+                              (fullchain-path #f)
+                              (privkey-path #f)
+                              (to-host "localhost")
+                              (to-port 8000)
+                              (raw-content '())
+                              (loc-conf-strings '()))
+  "Return a copy of OS (an operating-system) edited in such a way that nginx is
+reverse-proxying the https and http connections it receives at
+FROM-HOST:80 (http) and FROM-HOST:443 (https) to TO-HOST:TO-PORT.
+
+Unless specified otherwise, ssl certs and key files are looked for in
+/etc/ssl/certs/FROM-HOST/fullchain.cer and
+/etc/ssl/private/FROM-HOST/privkey.pem, respectively.
+
+The path can be passed as strings, or as functions of the domain name that
+should return a string, or via the %cert-fullchain or %cert-privkey
+functions."
+    (-> os
+        (https-reverse-proxy #:from-host from-host
+                             #:fullchain-path fullchain-path
+                             #:privkey-path privkey-path
+                             #:to-host to-host
+                             #:to-port to-port
+                             #:raw-content raw-content
+                             #:loc-conf-strings loc-conf-strings)
+        (http-reverse-proxy #:from-host from-host
+                            #:to-host to-host
+                            #:to-port to-port
+                            #:raw-content raw-content
+                            #:loc-conf-strings loc-conf-strings)))
+
 (define* (http-static-content os #:key
                               from-host
                               (from-port 80)
@@ -499,6 +533,38 @@ functions."
             os
             (os/mkdir-p os to-dir #:mode #o551 #:owner "nginx" #:group "nginx")))))))
 
+(define* (httpx-static-content os #:key
+                               from-host
+                               (fullchain-path #f)
+                               (privkey-path #f)
+                               (to-dir "/var/www")
+                               (allow-dir-listing #f)
+                               (raw-content '())
+                               (loc-conf-strings '())
+                               (nomkdir #f))
+  "Return a copy of OS (an operating-system) edited in such a way that nginx is
+serving static content from TO-DIR on FROM-HOST:80 (http) and FROM-HOST:443 (https).
+
+Unless specified otherwise, ssl certs and key files are looked for in
+/etc/ssl/certs/FROM-HOST/fullchain.cer and
+/etc/ssl/private/FROM-HOST/privkey.pem, respectively.
+
+The path can be passed as strings, or as functions of the domain name that
+should return a string, or via the %cert-fullchain or %cert-privkey
+functions."
+  (-> os
+      (https-static-content #:from-host from-host
+                            #:fullchain-path fullchain-path
+                            #:privkey-path privkey-path
+                            #:to-dir to-dir
+                            #:raw-content raw-content
+                            #:loc-conf-strings loc-conf-strings
+                            #:nomkdir nomkdir)
+      (http-static-content #:from-host from-host
+                           #:to-dir to-dir
+                           #:raw-content raw-content
+                           #:loc-conf-strings loc-conf-strings
+                           #:nomkdir nomkdir)))
 (define* (mumble os #:key
                  (welcome "Mumble Mumble")
                  (password "hunter2")
@@ -1145,7 +1211,7 @@ The user/group under which CMD is run is the owner of CWD."
                                "/bin/bash") "-c" #$(string-append
                                                     "cd " cwd "; "
                                                     "source /run/current-system/profile/etc/profile; "
-                                                    cmd))
+                                                    "sudo -u " user " " cmd))
                       ;; FIXME: Using the #:directory keyword argument to
                       ;; make-forkexec-constructor yields the following error:
                       ;; ice-9/boot-9.scm:1683:16: In procedure raise-exception:
