@@ -147,10 +147,6 @@ file-like object)."
         (timezone "UTC")
         (keyboard-layout (keyboard-layout "fr"))
         (host-name "minimal-ovh")
-        (packages
-         (append
-          (list (specification->package "nss-certs"))
-          %base-packages))
         (bootloader
          (bootloader-configuration
           (bootloader grub-bootloader)
