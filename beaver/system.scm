@@ -1,7 +1,9 @@
 (define-module (beaver system)
   #:use-module (guix gexp)
   #:use-module (guix modules)
+  #:use-module (guix channels)
   #:use-module (guix records)
+  #:use-module (guix ci)
   #:use-module (gnu)
   #:use-module (gnu system)
   #:use-module (gnu services)
@@ -20,6 +22,7 @@
   #:use-module (gnu system setuid)
   #:use-module (gnu packages tls)
   #:use-module (gnu packages bash)
+  #:use-module (gnu packages package-management)
   #:use-module (gnu packages lsof)
   #:use-module (gnu packages linux)
   #:use-module (gnu packages admin)
@@ -33,7 +36,9 @@
   #:use-module (beaver functional-services)
   #:use-module (beaver packages plan9)
   #:use-module (beaver packages unix)
-  #:export (minimal-container
+  #:export (%beaverlabs-channels
+            beaverlabs-channels
+            minimal-container
             very-minimal-container
             minimal-ovh
             openssh-root-key
@@ -77,7 +82,28 @@
             listen/git-daemon
             ->
             ))
+(define %beaverlabs-channels
+  ;; Channels that should be available to
+  ;; /run/current-system/profile/bin/guix.
+  (list (channel
+         (name 'beaverlabs)
+         (url "https://gitlab.com/edouardklein/guix")
+         (branch "beaverlabs"))
+        (channel
+         (name 'guix)
+         (url "https://git.savannah.gnu.org/git/guix.git")
+         (branch "master")
+         (introduction
+          (make-channel-introduction
+           "9edb3f66fd807b096b48283debdcddccfea34bad"
+           (openpgp-fingerprint
+            "BBB0 2DDF 2CEA F6A8 0D1D  E643 A2A0 6DF2 A33A 54FA"))))))
 
+(define (beaverlabs-channels os)
+  "Add beaverlabs channels by default. Without this, it won't remain after a reconfigure"
+  (modify-service os guix
+                  (channels %beaverlabs-channels)
+                  (guix (guix-for-channels %beaverlabs-channels))))
 
 ;; This operating system does nothing, but contains
 ;; all that is needed to run other services on it.
@@ -166,7 +192,8 @@ file-like object)."
                      "/dev/sda2" "/dev/sda1"))
                  (type "ext4"))
                %base-file-systems)))
-      (add-service dhcp-client)))))
+      (add-service dhcp-client)
+      (beaverlabs-channels)))))
 
 (define (packages os . packages)
   "Return a copy of OS (an operating-system) edited in such a way that the given
