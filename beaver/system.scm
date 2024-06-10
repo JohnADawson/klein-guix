@@ -37,7 +37,9 @@
   #:use-module (beaver packages plan9)
   #:use-module (beaver packages unix)
   #:export (%beaverlabs-channels
+            %beaverlabs+nonguix-channels
             beaverlabs-channels
+            beaverlabs+nonguix-channels
             minimal-container
             very-minimal-container
             minimal-ovh
@@ -99,11 +101,30 @@
            (openpgp-fingerprint
             "BBB0 2DDF 2CEA F6A8 0D1D  E643 A2A0 6DF2 A33A 54FA"))))))
 
+(define %beaverlabs+nonguix-channels
+  ;; Channels that should be available to
+  ;; /run/current-system/profile/bin/guix.
+  (cons (channel
+         (name 'nonguix)
+         (url "https://gitlab.com/nonguix/nonguix")
+         (introduction
+          (make-channel-introduction
+           "897c1a470da759236cc11798f4e0a5f7d4d59fbc"
+           (openpgp-fingerprint
+            "2A39 3FFF 68F4 EF7A 3D29  12AF 6F51 20A0 22FB B2D5"))))
+        %beaverlabs-channels))
+
 (define (beaverlabs-channels os)
   "Add beaverlabs channels by default. Without this, it won't remain after a reconfigure"
   (modify-service os guix
                   (channels %beaverlabs-channels)
                   (guix (guix-for-channels %beaverlabs-channels))))
+
+(define (beaverlabs+nonguix-channels os)
+  "Add beaverlabs channels by default. Without this, it won't remain after a reconfigure"
+  (modify-service os guix
+                  (channels %beaverlabs+nonguix-channels)
+                  (guix (guix-for-channels %beaverlabs+nonguix-channels))))
 
 ;; This operating system does nothing, but contains
 ;; all that is needed to run other services on it.
