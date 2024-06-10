@@ -106,7 +106,9 @@
 
 (define very-minimal-container
   (-> minimal-container
-      (remove-service guix)))
+      (remove-service guix)
+      (remove-service udev)
+      (remove-service urandom-seed)))
 
 (define (openssh-root-key os pubkeyfile)
   "Return a copy of OS (an operating-system) modified in such a way that an
