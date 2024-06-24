@@ -61,11 +61,8 @@
 (for-each (lambda (triple) (format #t "~a~%" triple)) (organize-roots))
 ;; guix deploy, reboot => Aligns all the special profiles, makes sure the current generation is bootable
 (store-size)
-(run-and-print '("/run/current-system/profile/bin/guix" "gc"))
-(store-size)
+;; Delete old system generations
 (run-and-print '("/run/current-system/profile/bin/guix" "system" "delete-generations"))
-(run-and-print '("/run/current-system/profile/bin/guix" "gc"))
-(store-size)
 ;; Delete cached profiles
 (for-each (lambda (triple)
             (match triple
@@ -74,9 +71,7 @@
                                        (run-and-print `("rm" "-r" ,dir))))
                    (_ #f)))  ; Ignore non-cached entries
               (organize-roots))
-(run-and-print '("/run/current-system/profile/bin/guix" "gc"))
-(store-size)
-;; Delete previous generations
+;; Delete previous profiles generations
 (run-and-print '("/run/current-system/profile/bin/guix" "gc" "--delete-generations"))
 (store-size)
 ;; Update the default profiles
