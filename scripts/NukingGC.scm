@@ -1,3 +1,4 @@
+(define-module (scripts NukingGC)
 (use-modules (ice-9 regex)
              (ice-9 popen)
              (ice-9 rdelim)
@@ -58,52 +59,56 @@
 (define (store-size)
   (run-and-print '("du" "-s" "--block-size=1M" "/gnu/store")))
 
-(for-each (lambda (triple) (format #t "~a~%" triple)) (organize-roots))
-;; guix deploy, reboot => Aligns all the special profiles, makes sure the current generation is bootable
-(store-size)
-;; Delete old system generations
-(run-and-print '("/run/current-system/profile/bin/guix" "system" "delete-generations"))
-;; Delete cached profiles
-(for-each (lambda (triple)
-            (match triple
-                   ((_ "cached" dir) (begin
-                                       (format #t "Deleting ~a~%" dir)
-                                       (run-and-print `("rm" "-r" ,dir))))
-                   (_ #f)))  ; Ignore non-cached entries
-              (organize-roots))
-;; Delete previous profiles generations
-(run-and-print '("/run/current-system/profile/bin/guix" "gc" "--delete-generations"))
-(store-size)
-;; Update the default profiles
-(for-each (lambda (triple)
-            (match triple
-                   (("root" "guix-profile" dir) (begin
+(define (nukegc)
+  (for-each (lambda (triple) (format #t "~a~%" triple)) (organize-roots))
+  ;; guix deploy, reboot => Aligns all the special profiles, makes sure the current generation is bootable
+  (store-size)
+  ;; Delete old system generations
+  (run-and-print '("/run/current-system/profile/bin/guix" "system" "delete-generations"))
+  ;; Delete cached profiles
+  (for-each (lambda (triple)
+              (match triple
+                     ((_ "cached" dir) (begin
+                                         (format #t "Deleting ~a~%" dir)
+                                         (run-and-print `("rm" "-r" ,dir))))
+                     (_ #f)))  ; Ignore non-cached entries
+            (organize-roots))
+  ;; Delete previous profiles generations
+  (run-and-print '("/run/current-system/profile/bin/guix" "gc" "--delete-generations"))
+  (store-size)
+  ;; Update the default profiles
+  (for-each (lambda (triple)
+              (match triple
+                     (("root" "guix-profile" dir) (begin
+                                                    (format #t "Updating ~a~%" dir)
+                                                    (run-and-print '("/run/current-system/profile/bin/guix" "package" "-u"))))
+                     ((user "guix-profile" dir) (begin
                                                   (format #t "Updating ~a~%" dir)
-                                                  (run-and-print '("/run/current-system/profile/bin/guix" "package" "-u"))))
-                   ((user "guix-profile" dir) (begin
-                                                (format #t "Updating ~a~%" dir)
-                                                (run-and-print `("sudo" "-i" "-u" ,user "/run/current-system/profile/bin/guix" "package" "-u"))))
-                    (_ #f)))  ; Ignore others
-               (organize-roots))
-(store-size)
-;; Delete previous generations
-(run-and-print '("/run/current-system/profile/bin/guix" "gc" "--delete-generations"))
-(store-size)
-;; Update the custom profiles
-(for-each (lambda (triple)
-            (match triple
-                   (("root" "custom" dir)
-                    (begin
-                      (format #t "Updating ~a~%" dir)
-                      (run-and-print `("/run/current-system/profile/bin/guix" "package" ,(string-append "--profile=" dir) "-u"))))
-                   ((user "custom" dir)
-                    (begin
-                      (format #t "Updating ~a~%" dir)
-                      (run-and-print `("sudo" "-i" "-u" ,user "/run/current-system/profile/bin/guix" "package" ,(string-append "--profile=" dir) "-u"))))
-                    (_ #f)))  ; Ignore others
-               (organize-roots))
-(store-size)
-;; Delete previous generations
-(run-and-print '("/run/current-system/profile/bin/guix" "gc" "--delete-generations"))
-(store-size)
-(for-each (lambda (triple) (format #t "~a~%" triple)) (organize-roots))
+                                                  (run-and-print `("sudo" "-i" "-u" ,user "/run/current-system/profile/bin/guix" "package" "-u"))))
+                     (_ #f)))  ; Ignore others
+            (organize-roots))
+  (store-size)
+  ;; Delete previous generations
+  (run-and-print '("/run/current-system/profile/bin/guix" "gc" "--delete-generations"))
+  (store-size)
+  ;; Update the custom profiles
+  (for-each (lambda (triple)
+              (match triple
+                     (("root" "custom" dir)
+                      (begin
+                        (format #t "Updating ~a~%" dir)
+                        (run-and-print `("/run/current-system/profile/bin/guix" "package" ,(string-append "--profile=" dir) "-u"))))
+                     ((user "custom" dir)
+                      (begin
+                        (format #t "Updating ~a~%" dir)
+                        (run-and-print `("sudo" "-i" "-u" ,user "/run/current-system/profile/bin/guix" "package" ,(string-append "--profile=" dir) "-u"))))
+                     (_ #f)))  ; Ignore others
+            (organize-roots))
+  (store-size)
+  ;; Delete previous generations
+  (run-and-print '("/run/current-system/profile/bin/guix" "gc" "--delete-generations"))
+  (store-size)
+  (for-each (lambda (triple) (format #t "~a~%" triple)) (organize-roots)))
+
+(when (equal? (current-module) (resolve-module '(guile-user)))
+    (nukegc))
