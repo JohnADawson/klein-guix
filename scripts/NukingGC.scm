@@ -1,4 +1,4 @@
-(define-module (scripts NukingGC)
+(define-module (scripts NukingGC))
 (use-modules (ice-9 regex)
              (ice-9 popen)
              (ice-9 rdelim)
