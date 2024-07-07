@@ -213,8 +213,7 @@ file-like object)."
                      "/dev/sda2" "/dev/sda1"))
                  (type "ext4"))
                %base-file-systems)))
-      (add-service dhcp-client)
-      (beaverlabs-channels)))))
+      (add-service dhcp-client)))))
 
 (define (packages os . packages)
   "Return a copy of OS (an operating-system) edited in such a way that the given
