@@ -656,7 +656,7 @@ functions."
 (define* (os/setuid os program #:key (mode #o555) (owner 0) (group 0)
                     (setuid? #t) (setgid? #f) (target #f))
   "Return a copy os OS (an operating system) in which the given PROGRAM is
-copied to /run/setuid-programs owned by OWNER:GROUP, with base mode MODE and has
+copied to /run/privileged/bin owned by OWNER:GROUP, with base mode MODE and has
 its setuid (and optionally its setgid) bit set."
   ;; FIXME The whole setuid machinery is duplicated here, because of this bug
   ;; https://issues.guix.gnu.org/63904
@@ -680,7 +680,7 @@ its setuid (and optionally its setgid) bit set."
               (one-shot? #t)
               (modules '((guix build utils)))
               (start #~(lambda ()
-                         (let ([target (string-append "/run/setuid-programs"
+                         (let ([target (string-append "/run/privileged/bin"
                                                       "/" (if #$target #$target (basename #$program)))]
                                [mode (+ #$mode
                                          (if #$setuid? #o4000 0)
@@ -698,7 +698,7 @@ its setuid (and optionally its setgid) bit set."
 (define* (os/setcap os program capstring #:key (mode #o555) (owner 0) (group 0)
                     (target #f))
   "Return a copy os OS (an operating system) in which the given PROGRAM is
-copied to /run/setuid-programs owned by OWNER:GROUP, with mode MODE and has
+copied to /run/privileged/bin owned by OWNER:GROUP, with mode MODE and has
 setcap CAPSTRING run on it.
 This is very similar to what is done in os/setuid."
   (let ([provides (string->symbol (string-append "setcap-program-" (format #f "~a" %setuid-nb)))])
@@ -715,7 +715,7 @@ This is very similar to what is done in os/setuid."
               (one-shot? #t)
               (modules '((guix build utils)))
               (start #~(lambda ()
-                         (let ([target (string-append "/run/setuid-programs"
+                         (let ([target (string-append "/run/privileged/bin"
                                                       "/" (if #$target #$target (basename #$program)))]
                                [owner (if (string? #$owner)
                                           (vector-ref (getpw #$owner) 2)
