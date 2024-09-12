@@ -540,11 +540,11 @@ namespace.")
     (license license:agpl3+))))
 
 (define-public listen
-  (let ((revision "16")
-        (commit "83c6c776404858fc8de6a42918c03d6d29fbcd8f"))
+  (let ((revision "17")
+        (commit "302bc25f73e5e72fc5d896843ee0ce8874af108b"))
     (package
       (name "listen")
-      (version (git-version "20240911" revision commit))
+      (version (git-version "20240912" revision commit))
       (source
        (origin
          (method git-fetch)
@@ -553,7 +553,7 @@ namespace.")
                (commit commit)))
          (file-name (git-file-name name version))
          (sha256
-          (base32 "1s8pfvpjbkbvgllpw21zg8rnaajgmqkax2hjhqdzikgwfpnjzf5p"))))
+          (base32 "0f6fsglz275vrsdigmrqylb57frnpnshfm00vfak2p30fwaivpnd"))))
       (build-system gnu-build-system)
       (arguments
        `(#:tests? #f ;no tests
