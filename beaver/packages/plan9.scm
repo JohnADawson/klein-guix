@@ -733,7 +733,7 @@ implementation.")
 
 
 (define-public inferno
- (let ((revision "1")
+ (let ((revision "2")
        (commit "df575468ecf5f0cbbb154822f2fec4a6ad7eb2cb"))
    (package
      (name "inferno")
@@ -750,6 +750,7 @@ implementation.")
     (build-system gnu-build-system)
     (arguments
       '(#:tests? #f
+        #:system "i686-linux"
         #:phases
         (modify-phases %standard-phases
           (replace 'unpack
