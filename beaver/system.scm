@@ -604,12 +604,14 @@ functions."
                             #:fullchain-path fullchain-path
                             #:privkey-path privkey-path
                             #:to-dir to-dir
+                            #:allow-dir-listing allow-dir-listing
                             #:raw-content raw-content
                             #:loc-conf-strings loc-conf-strings
                             #:nomkdir nomkdir)
       (http-static-content #:from-host from-host
                            #:to-dir to-dir
                            #:raw-content raw-content
+                           #:allow-dir-listing allow-dir-listing
                            #:loc-conf-strings loc-conf-strings
                            #:nomkdir nomkdir)))
 (define* (mumble os #:key
