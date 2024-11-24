@@ -40,6 +40,7 @@
             %beaverlabs+nonguix-channels
             beaverlabs-channels
             beaverlabs+nonguix-channels
+            add-hpc-channel
             minimal-container
             very-minimal-container
             minimal-ovh
@@ -125,6 +126,29 @@
   (modify-service os guix
                   (channels %beaverlabs+nonguix-channels)
                   (guix (guix-for-channels %beaverlabs+nonguix-channels))))
+
+(define (add-hpc-channel os)
+  "Add the guix-hpc channel"
+  (let ((%channels
+         (cons (channel
+                (name 'guix-hpc)
+                (url "https://gitlab.inria.fr/guix-hpc/guix-hpc.git"))
+               (guix-configuration-channels (service-configuration os guix))))
+        (%substitute-urls
+         (cons "https://guix.bordeaux.inria.fr"
+               (guix-configuration-substitute-urls (service-configuration os guix))))
+        (%authorized-keys
+         (cons (plain-file "guix-hpc.pub"
+                           "(public-key
+ (ecc
+  (curve Ed25519)
+  (q #89FBA276A976A8DE2A69774771A92C8C879E0F24614AAAAE23119608707B3F06#)))")
+               (guix-configuration-authorized-keys (service-configuration os guix)))))
+    (modify-service os guix
+                    (channels %channels)
+                    (guix (guix-for-channels %channels))
+                    (authorized-keys %authorized-keys)
+                    (substitute-urls %substitute-urls))))
 
 ;; This operating system does nothing, but contains
 ;; all that is needed to run other services on it.
