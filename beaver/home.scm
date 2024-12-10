@@ -45,10 +45,10 @@ login, the user is greeted by a fish shell.
 Note that fish is technically not the login shell, as that would require root
 intervention."
   (-> h
-      (add-service bash
-                   (bash-profile (list (plain-file "start_fish"
-                                                   "
-# From https://wiki.archlinux.org/title/Fish#Setting_fish_as_interactive_shell_only
+      (extend-service files
+                   `((".bashrc"
+                      ,(plain-file "start_fish"
+"# From https://wiki.archlinux.org/title/Fish#Setting_fish_as_interactive_shell_only
 if [[ $(ps --no-header --pid=$PPID --format=comm) != \"fish\" && -z ${BASH_EXECUTION_STRING} ]]
 then
 	shopt -q login_shell && LOGIN_OPTION='--login' || LOGIN_OPTION=''
@@ -64,8 +64,9 @@ login, the user is greeted by a zsh shell.
 Note that zsh is technically not the login shell, as that would require root
 intervention."
   (-> h
-      (add-service bash
-                   (bash-profile (list (plain-file "start_zsh"
+      (extend-service files
+                   `((".zshrc"
+                      ,(plain-file "start_fish"
                                                    "
 # From https://wiki.archlinux.org/title/Zsh#Setting_zsh_as_interactive_shell_only
 if [[ $(ps --no-header --pid=$PPID --format=comm) != \"zsh\" && -z ${BASH_EXECUTION_STRING} ]]
