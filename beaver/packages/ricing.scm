@@ -101,7 +101,7 @@
 (define-public edk-dwm
   (package (inherit dwm)
 	   (name "edk-dwm")
-	   (version "9a57caa59816c470451bc1b5985295d948806284")
+	   (version "15f8bd0d8e434dcfa737b700c00580a4bda9b123")
 	   (source
 	    (origin
 	      (method git-fetch)
@@ -110,7 +110,7 @@
 		    (commit version)))
 	      (file-name (git-file-name name version))
 	      (sha256 
-	       "0hmdpfpc09q9rqqnzhl4f56y0ry8ssmiz89wrw1xm3fpvlalhf67")))))
+	       "1q1h1w79c9vyfgb6di0xycjlwqbj0h9bkbbqqqq46sp579xhnj87")))))
 
 (define-public pmenu
   (let ((revision "0")
