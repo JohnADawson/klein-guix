@@ -18,6 +18,10 @@
   #:use-module (gnu packages textutils)
   #:use-module (gnu packages suckless)
   #:use-module (gnu packages compton)
+  #:use-module (gnu packages fontutils)
+  #:use-module (gnu packages image)
+  #:use-module (gnu packages commencement)
+  #:use-module ((guix licenses) #:prefix license:)
   )
 
 (define-public picom-ftlabs
@@ -125,4 +129,49 @@
 	      (sha256 
 	       "0hmdpfpc09q9rqqnzhl4f56y0ry8ssmiz89wrw1xm3fpvlalhf67")))))
 
+(define-public pmenu
+  (let ((revision "0")
+        (commit "70a7b254640ac98c3188ea88466a1743d4846f21"))
+    (package
+      (name "pmenu")
+      (version (git-version "20230719" revision commit))
+      (source
+       (origin
+         (method git-fetch)
+         (uri (git-reference
+               (url "https://github.com/phillbush/pmenu")
+               (commit commit)))
+         (file-name (git-file-name name version))
+         (sha256
+          (base32 "12m1hlyq087vb64dl0wag58k6qrlnsm8qa85mpwsrmyawsdr9la8"))))
+      (build-system gnu-build-system)
+      (arguments
+       `(#:tests? #f                    ; no tests
+         #:make-flags
+         (list (string-append "PREFIX=" %output)
+               (string-append "CC=" (assoc-ref %build-inputs "gcc-toolchain") "/bin/gcc")
+               (string-append "CFLAGS+= -I " (assoc-ref %build-inputs "freetype") "/include/freetype2"))
+         #:phases
+         (modify-phases %standard-phases
+           (delete 'configure)
+           )))
+      (propagated-inputs
+       (list ))
+      (native-inputs
+       (list gcc-toolchain libx11 libxft freetype libxext libxinerama imlib2))
+      (inputs
+       (list ))
+        ;which perl))
+        ;libx11 libxt))
+      (synopsis "A pie menu utility for X")
+      (home-page "https://gitlab.com/edouardklein/suc")
+      (description
+       "πmenu is a pie menu utility for X. πmenu receives a menu specification in stdin, shows a menu for the user to select one of the options, and outputs the option selected to stdout.
 
+πmenu comes with the following features:
+
+    πmenu reads something in and prints something out, the UNIX way.
+    Submenus (some pie-menu slices can spawn another menu).
+    Icons (pie-menu slices can contain icon image).
+    X resources support (you don't need to recompile πmenu for configuring it).")
+      (license license:expat))))
