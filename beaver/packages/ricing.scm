@@ -60,24 +60,6 @@
            "0wfi4nav2llprwxlgc4fzrj25hk9rdg3kychbq45zhhgljjpq2sf"))
          (file-name (git-file-name name version)))))))
 
-(define-public picom-next
-  (let ((revision "1")
-        (commit "9a83982d7ef575b47df71bdc895d7a264f33c392"))
-    (package
-      (inherit picom)
-      (name "picom-next")
-      (version (git-version "20240519" revision commit))
-      (source
-       (origin
-         (method git-fetch)
-         (uri (git-reference
-               (url "https://github.com/yshui/picom")
-               (commit commit)))
-         (sha256
-          (base32
-           "0wfi4nav2llprwxlgc4fzrj25hk9rdg3kychbq45zhhgljjpq2sf"))
-         (file-name (git-file-name name version)))))))
-
 (define-public picom-jonaburg
   (let ((revision "0")
         (commit "e3c19cd7d1108d114552267f302548c113278d45"))
