@@ -1,5 +1,6 @@
 (define-module (beaver packages ricing)
   #:use-module (guix build-system gnu)
+  #:use-module (guix build-system copy)
   #:use-module (guix build-system ruby)
   #:use-module (guix git)
   #:use-module (guix packages)
@@ -156,4 +157,28 @@
     Submenus (some pie-menu slices can spawn another menu).
     Icons (pie-menu slices can contain icon image).
     X resources support (you don't need to recompile πmenu for configuring it).")
+      (license license:expat))))
+
+(define-public haiku-icons
+  (let ((revision "0")
+        (commit "3b21b240380765d65d24f62eb1a2a4e9298db02f"))
+    (package
+      (name "haiku-icons")
+      (version (git-version "20250314" revision commit))
+      (source
+       (origin
+         (method git-fetch)
+         (uri (git-reference
+               (url "https://github.com/darealshinji/haiku-icons")
+               (commit commit)))
+         (file-name (git-file-name name version))
+         (sha256
+          (base32 "1dfmky2vlaksilhsryizirnfjqh7pnnk1vk49snjamw5n25yg3by"))))
+      (build-system copy-build-system)
+      (arguments
+       `(#:install-plan '(("./" "share/icons/haiku"))
+         #:tests? #f)) ;no tests
+      (home-page "https://github.com/darealshinji/haiku-icons")
+      (synopsis "Haiku Icons Exported to HVIF, SVG and PNG format on Haiku with Icon-O-Matic.")
+      (description "title")
       (license license:expat))))
