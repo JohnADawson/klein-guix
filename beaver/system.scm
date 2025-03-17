@@ -36,7 +36,11 @@
   #:use-module (beaver functional-services)
   #:use-module (beaver packages plan9)
   #:use-module (beaver packages unix)
-  #:export (%beaverlabs-channels
+  #:export (safe-symlink
+            nonexisting-target-or-link
+            links-to-the-store
+            void-broken-or-in-store
+            %beaverlabs-channels
             %beaverlabs+nonguix-channels
             beaverlabs-channels
             beaverlabs+nonguix-channels
@@ -85,6 +89,50 @@
             listen/git-daemon
             ->
             ))
+
+(define (safe-symlink target link-name #:key overwrite-if)
+  "Symlink LINK-NAME to TARGET, unless (OVERWRITE-IF LINK-NAME) returns false, in which
+case nothing is done.
+
+This procedure is to be favored over bare symlink as experience has shown that
+symlink is prone to erroring out when e.g. the link already exists (which
+file-exists? will fail to detect if the target does not exist), and an error
+in an activation script will prevent the entire OS from booting.
+
+SAFE-SYMLINK therefore requires an explicit condition to check for before
+replacing the link, and will always try to delete the previous link before
+symlinking."
+  (when (overwrite-if link-name)
+    (guard (else #t) (delete-file link-name))
+    (symlink target link-name)))
+
+(define (nonexisting-target-or-link link-name)
+  "To be used as the overwrite-if argument of safe-symlink. Return true if either
+LINK-NAME does not exist, or if LINK-NAME currently points to a file that does not exist."
+  ;; file-exists? follow links, and will return #f on an existing links that
+  ;; points nowhere.
+  (not (file-exists? link-name)))
+
+(define (links-to-the-store link-name)
+  "To be used as the overwrite-if argument of safe-symlink. Return true if the
+link currently points to an item in the store"
+  (string-prefix? "/gnu/store" (canonicalize-path link-name)))
+
+(define (void-broken-or-in-store link-name)
+  "To be used as the overwrite-if argument of safe-symlink. This function is made
+for symlinks that are supposed to point do a default file in a package, but
+that can be overwritten by a host's admin to point to a manually crafted file.
+
+If the current link does not exist, or is stale, it needs to be replaced.
+
+If it points to the store, it may point to an old version of a package, so the
+easiest way is to overwrite it.
+
+If it does not point to the store, it means it's been hand-overwritten by the
+admin for a site-specific config, and it is then left alone."
+  (or (nonexisting-target-or-link link-name)
+      (links-to-the-store link-name)))
+
 (define %beaverlabs-channels
   ;; Channels that should be available to
   ;; /run/current-system/profile/bin/guix.
@@ -1131,22 +1179,26 @@ I wish it included more batteries."
                          (port-protocol (cadr parts))
                          (port (string->number (car (string-split port-protocol #\/)))))
                     (when (< port 1024)
-                      (let ((target (string-append "/srv/listen/tcp" (number->string port)))
-                            (link-name (string-append "/srv/listen/" service-name)))
+                      (let ((target    (string-append "/srv/listen/tcp" (number->string port)))
+                            (link-name (string-append "/srv/listen/"    service-name)))
                         ;;(format #t "Linking ~a -> ~a ~%" link-name target)
-                        (symlink target link-name))
-                      (let ((target (string-append "/srv/listen/tcp" (number->string port) ".namespace"))
-                            (link-name (string-append "/srv/listen/" service-name ".namespace")))
+                        (safe-symlink target link-name
+                                      #:overwrite-if nonexisting-target-or-link))
+                      (let ((target    (string-append "/srv/listen/tcp" (number->string port) ".namespace"))
+                            (link-name (string-append "/srv/listen/"    service-name          ".namespace")))
                         ;;(format #t "Linking ~a -> ~a ~%" link-name target)
-                        (symlink target link-name))
-                      (let ((target (string-append "/run/listen/tcp" (number->string port)))
-                            (link-name (string-append "/run/listen/" service-name)))
+                        (safe-symlink target link-name
+                                      #:overwrite-if nonexisting-target-or-link))
+                      (let ((target    (string-append "/run/listen/tcp" (number->string port)))
+                            (link-name (string-append "/run/listen/"    service-name)))
                         ;;(format #t "Linking ~a -> ~a ~%" link-name target)
-                        (symlink target link-name))
-                      (let ((target (string-append "/var/log/listen/tcp" (number->string port)))
-                            (link-name (string-append "/var/log/listen/" service-name)))
+                        (safe-symlink target link-name
+                                      #:overwrite-if nonexisting-target-or-link))
+                      (let ((target    (string-append "/var/log/listen/tcp" (number->string port)))
+                            (link-name (string-append "/var/log/listen/"    service-name)))
                         ;;(format #t "Linking ~a -> ~a ~%" link-name target)
-                        (symlink target link-name))))))
+                        (safe-symlink target link-name
+                                      #:overwrite-if nonexisting-target-or-link))))))
               lines))))))
 
 (define (listen-requirements->shepherd-service requirements)
@@ -1224,9 +1276,9 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
       (extend-service
        activation
         #~(begin
-            (unless (stat "/srv/listen/listen.namespace" #f)
-              (symlink #$(file-append listen "/bin/listen.namespace")
-                       "/srv/listen/listen.namespace"))))
+            (safe-symlink #$(file-append listen "/bin/listen.namespace")
+                          "/srv/listen/listen.namespace"
+                          #:overwrite-if void-broken-or-in-store)))
       (os/profile "/run/listen/profile"
                   #:name 'default-listen-profile
                   #:packages '("guix" "util-linux-with-udev" "bash"
@@ -1262,7 +1314,8 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
       (create-service-aliases)
       ;; Shepherd service
       (listen-shepherd)
-      (register-listen-service 'default-listen-profile)))
+      (register-listen-service 'default-listen-profile)
+      ))
 
 (define* (os/shepherd-service os cmd cwd #:key (name #f))
   "Return a copy of OS, adding a shepherd service that launches CMD in CWD.
@@ -1304,9 +1357,8 @@ The user/group under which CMD is run is the owner of CWD."
      os
      activation
      #~(begin
-         (when (file-exists? "/srv/listen/tcp7")
-           (delete-file "/srv/listen/tcp7"))
-         (symlink #$(file-append coreutils "/bin/cat") "/srv/listen/tcp7"))))
+         (safe-symlink #$(file-append coreutils "/bin/cat") "/srv/listen/tcp7"
+                       #:overwite-if (lambda (ln) #t)))))
 
 (define* (os/profile os profile #:key (packages '())
                      (name #f) (user "root") (group "root"))
@@ -1442,10 +1494,12 @@ wait
    (extend-service
     activation
     #~(begin
-        (unless (file-exists? "/srv/listen/tcp79")
-          (symlink #$(file-append fingerd "/bin/fingerd/tcp79")           "/srv/listen/tcp79"))
-        (unless (file-exists? "/srv/listen/tcp79.namespace")
-          (symlink #$(file-append fingerd "/bin/fingerd/tcp79.namespace") "/srv/listen/tcp79.namespace"))))
+          (safe-symlink
+           #$(file-append fingerd "/bin/fingerd/tcp79") "/srv/listen/tcp79"
+           #:overwrite-if void-broken-or-in-store)
+          (safe-symlink
+           #$(file-append fingerd "/bin/fingerd/tcp79.namespace") "/srv/listen/tcp79.namespace"
+           #:overwrite-if void-broken-or-in-store)))
    (os/profile "/run/listen/tcp79/profile"
                #:name 'finger-profile
                #:packages '("python" "the-dam-org-f29p" "fuse"))
@@ -1458,9 +1512,8 @@ active."
     os
     activation
     #~(begin
-        (when (file-exists? "/srv/finger/hello")
-          (delete-file "/srv/finger/hello"))
-        (symlink #$(file-append fingerd "/bin/fingerd/hello") "/srv/finger/hello"))))
+        (safe-symlink #$(file-append fingerd "/bin/fingerd/hello") "/srv/finger/hello"
+                      #:overwrite-if (lambda (ln) #t)))))
 
 (define (listen/finger/inspect os)
   "Return a copy of OS, in which listen's finger (tcp79)'s inspect endpoint is active."
@@ -1468,9 +1521,8 @@ active."
     os
     activation
     #~(begin
-        (when (file-exists? "/srv/finger/inspect")
-          (delete-file "/srv/finger/inspect"))
-        (symlink #$(file-append fingerd "/bin/fingerd/inspect") "/srv/finger/inspect"))))
+        (safe-symlink #$(file-append fingerd "/bin/fingerd/inspect") "/srv/finger/inspect"
+                      #:overwrite-if (lambda (ln) #t)))))
 
 (define (listen/finger/snail os)
   "Return a copy of OS, in which listen's finger (tcp79)'s snail endpoint is active."
@@ -1479,9 +1531,8 @@ active."
    (extend-service
     activation
     #~(begin
-        (when (file-exists? "/srv/finger/snail")
-          (delete-file "/srv/finger/snail"))
-        (symlink #$(file-append fingerd "/bin/fingerd/snail") "/srv/finger/snail")))
+        (symlink #$(file-append fingerd "/bin/fingerd/snail") "/srv/finger/snail"
+                      #:overwrite-if (lambda (ln) #t))))
    (os/profile "/run/listen/tcp79/snail.profile"
                #:name 'snail-profile
                #:packages '("pv" "asp"))
@@ -1503,9 +1554,10 @@ default USER script in /srv/finger/. If something already exists, it is not over
                (extend-service
                 os
                 activation
-                #~(unless (file-exists? (string-append "/srv/finger/" #$(car u)))
-                    (symlink #$(file-append fingerd "/bin/fingerd/default_script")
-                             (string-append "/srv/finger/" #$(car u)))
+                #~(when (void-broken-or-in-store (string-append "/srv/finger/" #$(car u)))
+                    (safe-symlink #$(file-append fingerd "/bin/fingerd/default_script")
+                                  (string-append "/srv/finger/" #$(car u))
+                                  #:overwrite-if void-broken-or-in-store)
                     (invoke #$(file-append coreutils "/bin/chown")
                             "-h" ;; We chown the link itself, not the target
                             (string-append #$(car u) ":users")
@@ -1533,9 +1585,8 @@ default USER script in /srv/finger/. If something already exists, it is not over
     (extend-service
      activation
      #~(begin
-         (when (file-exists? "/srv/listen/tcp9418")
-           (delete-file "/srv/listen/tcp9418"))
-         (symlink #$(file-append coreutils "/bin/true")           "/srv/listen/tcp9418")
+         (safe-symlink #$(file-append coreutils "/bin/true") "/srv/listen/tcp9418"
+                       #:overwrite-if (lambda (ln) #t))
          (when (file-exists? "/srv/listen/tcp9418.namespace")
            (delete-file "/srv/listen/tcp9418.namespace"))
          (copy-file
