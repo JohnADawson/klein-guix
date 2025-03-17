@@ -1532,7 +1532,7 @@ active."
    (extend-service
     activation
     #~(begin
-        (symlink #$(file-append fingerd "/bin/fingerd/snail") "/srv/finger/snail"
+        (safe-symlink #$(file-append fingerd "/bin/fingerd/snail") "/srv/finger/snail"
                       #:overwrite-if (lambda (ln) #t))))
    (os/profile "/run/listen/tcp79/snail.profile"
                #:name 'snail-profile
