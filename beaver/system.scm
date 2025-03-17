@@ -110,21 +110,21 @@ in an activation script will prevent the entire OS from booting.
 SAFE-SYMLINK therefore requires an explicit condition to check for before
 replacing the link, and will always try to delete the previous link before
 symlinking."
-  (append-to-file "/var/log/safe-simlink.log"
+  (append-to-file "/var/log/safe-symlink.log"
       (cut format <> "safe-symlinking ~a -> ~a if ~a\n" link-name target overwrite-if))
   (when (overwrite-if link-name)
-    (append-to-file "/var/log/safe-simlink.log"
+    (append-to-file "/var/log/safe-symlink.log"
                     (cut format <> "\t(~a  ~a) is #t\n" overwrite-if link-name))
     (guard (ex (else
-                (append-to-file "/var/log/safe-simlink.log"
+                (append-to-file "/var/log/safe-symlink.log"
                                 "WARNING: (delete-file ~a) raised an error: ~a\n" link-name ex)))
-      (append-to-file "/var/log/safe-simlink.log"
+      (append-to-file "/var/log/safe-symlink.log"
                       "\tDeleting ~a\n" link-name)
       (delete-file link-name))
     (guard (ex (else
-                (append-to-file "/var/log/safe-simlink.log"
+                (append-to-file "/var/log/safe-symlink.log"
                                 "\tERROR: (symlink ~a ~a) raised error: ~a\n" target link-name ex)))
-      (append-to-file "/var/log/safe-simlink.log"
+      (append-to-file "/var/log/safe-symlink.log"
                       (cut format <> "symlinking ~a -> ~a\n" link-name target))
       (symlink target link-name))))
 
