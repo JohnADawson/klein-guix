@@ -1,4 +1,5 @@
 (define-module (beaver utils)
+  #:use-module (srfi srfi-34)
   #:export (safe-symlink
             nonexisting-target-or-link
             links-to-the-store
