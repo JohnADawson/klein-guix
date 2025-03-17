@@ -1,4 +1,5 @@
 (define-module (beaver utils)
+  #:use-module (srfi srfi-26)
   #:use-module (srfi srfi-34)
   #:export (safe-symlink
             nonexisting-target-or-link
@@ -30,15 +31,15 @@ symlinking."
                     (cut format <> "\t(~a  ~a) is #t\n" overwrite-if link-name))
     (guard (ex (else
                 (append-to-file "/var/log/safe-symlink.log"
-                                "WARNING: (delete-file ~a) raised an error: ~a\n" link-name ex)))
+                                (cut format <> "\tWARNING: (delete-file ~a) raised an error: ~a\n" link-name ex))))
       (append-to-file "/var/log/safe-symlink.log"
-                      "\tDeleting ~a\n" link-name)
+                      (cut format <> "\tDeleting ~a\n" link-name))
       (delete-file link-name))
     (guard (ex (else
                 (append-to-file "/var/log/safe-symlink.log"
-                                "\tERROR: (symlink ~a ~a) raised error: ~a\n" target link-name ex)))
+                                (cut format <> "\tERROR: (symlink ~a ~a) raised error: ~a\n" target link-name ex))))
       (append-to-file "/var/log/safe-symlink.log"
-                      (cut format <> "symlinking ~a -> ~a\n" link-name target))
+                      (cut format <> "\tsymlinking ~a -> ~a\n\n" link-name target))
       (symlink target link-name))))
 
 (define (nonexisting-target-or-link link-name)
