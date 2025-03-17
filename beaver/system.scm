@@ -30,6 +30,7 @@
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
   #:use-module (srfi srfi-9 gnu)
+  #:use-module (srfi srfi-26)
   #:use-module (srfi srfi-34)
   #:use-module (ice-9 match)
   #:use-module (gcrypt hash)
@@ -91,6 +92,12 @@
             ->
             ))
 
+(define (append-to-file fname proc)
+  "Why the fuck is this not part of guile's standard library ?"
+  (let ((port (open-file fname "a")))
+    (proc port)
+  (close-port port)))
+
 (define* (safe-symlink target link-name #:key overwrite-if)
   "Symlink LINK-NAME to TARGET, unless (OVERWRITE-IF LINK-NAME) returns false, in which
 case nothing is done.
@@ -103,9 +110,23 @@ in an activation script will prevent the entire OS from booting.
 SAFE-SYMLINK therefore requires an explicit condition to check for before
 replacing the link, and will always try to delete the previous link before
 symlinking."
+  (append-to-file "/var/log/safe-simlink.log"
+      (cut format <> "safe-symlinking ~a -> ~a if ~a\n" link-name target overwrite-if))
   (when (overwrite-if link-name)
-    (guard (ex (else #t)) (delete-file link-name))
-    (symlink target link-name)))
+    (append-to-file "/var/log/safe-simlink.log"
+                    (cut format <> "\t(~a  ~a) is #t\n" overwrite-if link-name))
+    (guard (ex (else
+                (append-to-file "/var/log/safe-simlink.log"
+                                "WARNING: (delete-file ~a) raised an error: ~a\n" link-name ex)))
+      (append-to-file "/var/log/safe-simlink.log"
+                      "\tDeleting ~a\n" link-name)
+      (delete-file link-name))
+    (guard (ex (else
+                (append-to-file "/var/log/safe-simlink.log"
+                                "\tERROR: (symlink ~a ~a) raised error: ~a\n" target link-name ex)))
+      (append-to-file "/var/log/safe-simlink.log"
+                      (cut format <> "symlinking ~a -> ~a\n" link-name target))
+      (symlink target link-name))))
 
 (define (nonexisting-target-or-link link-name)
   "To be used as the overwrite-if argument of safe-symlink. Return true if either
