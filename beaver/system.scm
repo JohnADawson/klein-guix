@@ -104,7 +104,7 @@ SAFE-SYMLINK therefore requires an explicit condition to check for before
 replacing the link, and will always try to delete the previous link before
 symlinking."
   (when (overwrite-if link-name)
-    (guard (else #t) (delete-file link-name))
+    (guard (ex (else #t)) (delete-file link-name))
     (symlink target link-name)))
 
 (define (nonexisting-target-or-link link-name)
