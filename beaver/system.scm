@@ -91,7 +91,7 @@
             ->
             ))
 
-(define (safe-symlink target link-name #:key overwrite-if)
+(define* (safe-symlink target link-name #:key overwrite-if)
   "Symlink LINK-NAME to TARGET, unless (OVERWRITE-IF LINK-NAME) returns false, in which
 case nothing is done.
 
