@@ -1173,12 +1173,14 @@ Only the mappings for ports below 1024 are considered."
      os
      activation
      (with-imported-modules '((guix build utils)
+                              (beaver system)
                               (ice-9 rdelim)
                               (ice-9 textual-ports)
                               (srfi srfi-34))
        #~(begin
            (use-modules (guix build utils)
                         (ice-9 rdelim)
+                        (beaver system)
                         (ice-9 textual-ports)
                         (srfi srfi-34))
            (define (read-lines port)
@@ -1297,10 +1299,12 @@ daemon starts at boot, monitoring the /srv/listen/ directory for service scripts
       (os/mkdir-p "/run/listen"     #:mode #o755  #:owner "listen" #:group "users")
       (extend-service
        activation
-        #~(begin
-            (safe-symlink #$(file-append listen "/bin/listen.namespace")
-                          "/srv/listen/listen.namespace"
-                          #:overwrite-if void-broken-or-in-store)))
+       (with-imported-modules '((beaver system))
+         #~(begin
+             (use-modules (beaver system))
+             (safe-symlink #$(file-append listen "/bin/listen.namespace")
+                           "/srv/listen/listen.namespace"
+                           #:overwrite-if void-broken-or-in-store))))
       (os/profile "/run/listen/profile"
                   #:name 'default-listen-profile
                   #:packages '("guix" "util-linux-with-udev" "bash"
@@ -1378,9 +1382,11 @@ The user/group under which CMD is run is the owner of CWD."
   (extend-service
      os
      activation
-     #~(begin
-         (safe-symlink #$(file-append coreutils "/bin/cat") "/srv/listen/tcp7"
-                       #:overwite-if (lambda (ln) #t)))))
+     (with-imported-modules '((beaver system))
+       #~(begin
+           (use-modules (beaver system))
+           (safe-symlink #$(file-append coreutils "/bin/cat") "/srv/listen/tcp7"
+                         #:overwite-if (lambda (ln) #t))))))
 
 (define* (os/profile os profile #:key (packages '())
                      (name #f) (user "root") (group "root"))
@@ -1515,13 +1521,15 @@ wait
    (register-listen-service '9p-finger)
    (extend-service
     activation
-    #~(begin
+    (with-imported-modules '((beaver system))
+      #~(begin
+          (use-modules (beaver system))
           (safe-symlink
            #$(file-append fingerd "/bin/fingerd/tcp79") "/srv/listen/tcp79"
            #:overwrite-if void-broken-or-in-store)
           (safe-symlink
            #$(file-append fingerd "/bin/fingerd/tcp79.namespace") "/srv/listen/tcp79.namespace"
-           #:overwrite-if void-broken-or-in-store)))
+           #:overwrite-if void-broken-or-in-store))))
    (os/profile "/run/listen/tcp79/profile"
                #:name 'finger-profile
                #:packages '("python" "the-dam-org-f29p" "fuse"))
@@ -1533,18 +1541,22 @@ active."
    (extend-service
     os
     activation
-    #~(begin
-        (safe-symlink #$(file-append fingerd "/bin/fingerd/hello") "/srv/finger/hello"
-                      #:overwrite-if (lambda (ln) #t)))))
+    (with-imported-modules '((beaver system))
+      #~(begin
+          (use-modules (beaver system))
+          (safe-symlink #$(file-append fingerd "/bin/fingerd/hello") "/srv/finger/hello"
+                        #:overwrite-if (lambda (ln) #t))))))
 
 (define (listen/finger/inspect os)
   "Return a copy of OS, in which listen's finger (tcp79)'s inspect endpoint is active."
    (extend-service
     os
     activation
-    #~(begin
-        (safe-symlink #$(file-append fingerd "/bin/fingerd/inspect") "/srv/finger/inspect"
-                      #:overwrite-if (lambda (ln) #t)))))
+    (with-imported-modules '((beaver system))
+      #~(begin
+          (use-modules (beaver system))
+          (safe-symlink #$(file-append fingerd "/bin/fingerd/inspect") "/srv/finger/inspect"
+                        #:overwrite-if (lambda (ln) #t))))))
 
 (define (listen/finger/snail os)
   "Return a copy of OS, in which listen's finger (tcp79)'s snail endpoint is active."
@@ -1552,9 +1564,11 @@ active."
    os
    (extend-service
     activation
-    #~(begin
-        (safe-symlink #$(file-append fingerd "/bin/fingerd/snail") "/srv/finger/snail"
-                      #:overwrite-if (lambda (ln) #t))))
+    (with-imported-modules '((beaver system))
+      #~(begin
+          (use-modules (beaver system))
+          (safe-symlink #$(file-append fingerd "/bin/fingerd/snail") "/srv/finger/snail"
+                        #:overwrite-if (lambda (ln) #t)))))
    (os/profile "/run/listen/tcp79/snail.profile"
                #:name 'snail-profile
                #:packages '("pv" "asp"))
@@ -1576,14 +1590,17 @@ default USER script in /srv/finger/. If something already exists, it is not over
                (extend-service
                 os
                 activation
-                #~(when (void-broken-or-in-store (string-append "/srv/finger/" #$(car u)))
-                    (safe-symlink #$(file-append fingerd "/bin/fingerd/default_script")
-                                  (string-append "/srv/finger/" #$(car u))
-                                  #:overwrite-if void-broken-or-in-store)
-                    (invoke #$(file-append coreutils "/bin/chown")
-                            "-h" ;; We chown the link itself, not the target
-                            (string-append #$(car u) ":users")
-                            (string-append "/srv/finger/" #$(car u))))))))))
+                (with-imported-modules '((beaver system))
+                  #~(begin
+                      (use-modules (beaver system))
+                      (when (void-broken-or-in-store (string-append "/srv/finger/" #$(car u)))
+                        (safe-symlink #$(file-append fingerd "/bin/fingerd/default_script")
+                                      (string-append "/srv/finger/" #$(car u))
+                                      #:overwrite-if void-broken-or-in-store)
+                        (invoke #$(file-append coreutils "/bin/chown")
+                                "-h" ;; We chown the link itself, not the target
+                                (string-append #$(car u) ":users")
+                                (string-append "/srv/finger/" #$(car u))))))))))))
 
 (define (listen/git-daemon os)
   ;; As a workaround for this bug: https://issues.guix.gnu.org/64648 we
@@ -1606,14 +1623,16 @@ default USER script in /srv/finger/. If something already exists, it is not over
     (register-listen-service 'git-profile)
     (extend-service
      activation
-     #~(begin
-         (safe-symlink #$(file-append coreutils "/bin/true") "/srv/listen/tcp9418"
-                       #:overwrite-if (lambda (ln) #t))
-         (when (file-exists? "/srv/listen/tcp9418.namespace")
-           (delete-file "/srv/listen/tcp9418.namespace"))
-         (copy-file
-          #$(plain-file "git-daemon.sh"
-                        "#!/usr/bin/env bash
+     (with-imported-modules '((beaver system))
+       #~(begin
+           (use-modules (beaver system))
+           (safe-symlink #$(file-append coreutils "/bin/true") "/srv/listen/tcp9418"
+                         #:overwrite-if (lambda (ln) #t))
+           (when (file-exists? "/srv/listen/tcp9418.namespace")
+             (delete-file "/srv/listen/tcp9418.namespace"))
+           (copy-file
+            #$(plain-file "git-daemon.sh"
+                          "#!/usr/bin/env bash
 set -euxo pipefail
 mkdir -p /srv/git
 f29p unix!/srv/9p/git /srv/git &
@@ -1621,8 +1640,8 @@ ip link set lo up
 git daemon --base-path=/srv/git --export-all&
 exec socat -dd UNIX-listen:/run/socket,fork TCP-CONNECT:127.0.0.1:9418
 ")
-          "/srv/listen/tcp9418.namespace")
-         (chown "/srv/listen/tcp9418.namespace"
-                (vector-ref (getpw "git") 2)
-                (vector-ref (getgr "listen") 2))
-         (chmod "/srv/listen/tcp9418.namespace" #o775)))))
+            "/srv/listen/tcp9418.namespace")
+           (chown "/srv/listen/tcp9418.namespace"
+                  (vector-ref (getpw "git") 2)
+                  (vector-ref (getgr "listen") 2))
+           (chmod "/srv/listen/tcp9418.namespace" #o775))))))
