@@ -1320,7 +1320,7 @@ The user/group under which CMD is run is the owner of CWD."
        #~(begin
            (use-modules (beaver utils))
            (safe-symlink #$(file-append coreutils "/bin/cat") "/srv/listen/tcp7"
-                         #:overwite-if (lambda (ln) #t))))))
+                         #:overwrite-if (lambda (ln) #t))))))
 
 (define* (os/profile os profile #:key (packages '())
                      (name #f) (user "root") (group "root"))
