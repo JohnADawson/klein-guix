@@ -1011,8 +1011,8 @@ that length are created at each mapping boundary given in MAPPINGS."
                          (invoke "chown" "-R" (string-append user ":listen") run-path)
                          (invole "chmod" "-R" "770" run-path)
                          (mkdir-p log-path)
-                         (invoke "chown" "-R" (string-append user ":listen") run-path)
-                         (invole "chmod" "-R" "570" run-path))))
+                         (invoke "chown" "-R" (string-append user ":listen") log-path)
+                         (invole "chmod" "-R" "570" log-path))))
                      (expand-mappings (quote #$mappings) #$streak-length))))))
 
 (define (username->u16 username)
