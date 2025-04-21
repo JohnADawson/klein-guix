@@ -1337,7 +1337,7 @@ PACKAGES are available in the profile at PROFILE."
             (provision (list name))
             (one-shot? #t)
             (start #~(lambda _
-                             (invoke "/root/.config/guix/current/bin/guix"
+                             (invoke "/run/current-system/profile/bin/guix"
                                      "install" (string-append "--profile=" #$profile)
                                      #$@packages))))))))
 
