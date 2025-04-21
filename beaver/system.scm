@@ -1571,7 +1571,8 @@ set -euxo pipefail
 mkdir -p /srv/git
 f29p unix!/srv/9p/git /srv/git &
 ip link set lo up
-git daemon --base-path=/srv/git --export-all&
+# https://bugs.gentoo.org/932091
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="*" git daemon --base-path=/srv/git --export-all&
 exec socat -dd UNIX-listen:/run/socket,fork TCP-CONNECT:127.0.0.1:9418
 ")
             "/srv/listen/tcp9418.namespace")
