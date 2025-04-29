@@ -540,11 +540,11 @@ namespace.")
     (license license:agpl3+))))
 
 (define-public listen
-  (let ((revision "17")
-        (commit "302bc25f73e5e72fc5d896843ee0ce8874af108b"))
+  (let ((revision "18")
+        (commit "256214b3136d47c6746c52de431d14a58ac70519"))
     (package
       (name "listen")
-      (version (git-version "20240912" revision commit))
+      (version (git-version "20250429" revision commit))
       (source
        (origin
          (method git-fetch)
@@ -553,7 +553,7 @@ namespace.")
                (commit commit)))
          (file-name (git-file-name name version))
          (sha256
-          (base32 "0f6fsglz275vrsdigmrqylb57frnpnshfm00vfak2p30fwaivpnd"))))
+          (base32 "1mxjwhsddy63yhqdxd0w3cr76pk1frh2s18cl2b0mj55czq625nr"))))
       (build-system gnu-build-system)
       (arguments
        `(#:tests? #f ;no tests
@@ -579,7 +579,7 @@ namespace.")
       (home-page "https://the-dam.org")
       (synopsis "Port of Plan 9's listen to Guix")
       (description
-       "listen, works under the principle of redirecting network data to and
+       "listen works under the principle of redirecting network data to and
 from the standard streams of a server script. The script is isolated in nested
 guix containers. Server scripts allow for fine-grained (per port, per user)
 access control to ports.")
