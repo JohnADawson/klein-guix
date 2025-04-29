@@ -98,7 +98,7 @@
          (branch "beaverlabs"))
         (channel
          (name 'guix)
-         (url "https://git.savannah.gnu.org/git/guix.git")
+         (url "https://codeberg.org/guix/guix-mirror")
          (branch "master")
          (introduction
           (make-channel-introduction
