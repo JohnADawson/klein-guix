@@ -402,9 +402,9 @@ with the given key file names or file-like objects as SSH public keys."
             keys))))
 
 (define* (http-reverse-proxy os #:key 
-                             (from-host "localhost")
+                             (from-host "127.0.0.1")
                              (from-port 80)
-                             (to-host "localhost")
+                             (to-host "127.0.0.1")
                              (to-port 8000)
                              (raw-content '())
                              (loc-conf-strings '()))
@@ -439,7 +439,7 @@ TO-HOST:TO-PORT."
                               (fullchain-path #f)
                               (privkey-path #f)
                               (from-port 443)
-                              (to-host "localhost")
+                              (to-host "127.0.0.1")
                               (to-port 8000)
                               (raw-content '())
                               (loc-conf-strings '()))
@@ -490,7 +490,7 @@ functions."
                               from-host
                               (fullchain-path #f)
                               (privkey-path #f)
-                              (to-host "localhost")
+                              (to-host "127.0.0.1")
                               (to-port 8000)
                               (raw-content '())
                               (loc-conf-strings '()))
