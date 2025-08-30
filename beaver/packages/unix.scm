@@ -136,8 +136,7 @@ This package updates bsd-finger-0.16.")
         (base32 "04xr4cavnzxlk926pkji7b5yiqy4qsd3gdvv8mg6jliq6sczg9gk"))))
     (build-system ruby-build-system)
     (arguments
-     `(#:tests? #f
-       #:ruby ,ruby-3.2))
+     `(#:tests? #f))
     (synopsis "A XDG Base Directory Specification implementation.")
     (description
      "This package provides a XDG Base Directory Specification implementation.")
@@ -156,8 +155,7 @@ This package updates bsd-finger-0.16.")
         (base32 "1ycsx9mvl0jsds4igi6avxclsyl5lndh1mpj2ykvzfz26wdddg6p"))))
     (build-system ruby-build-system)
     (arguments
-     `(#:tests? #f
-       #:ruby ,ruby-3.2))
+     `(#:tests? #f))
     (propagated-inputs (list ruby-erubis ruby-thor ruby-xdg-2.2))
     (synopsis "Create and manage complex tmux sessions easily.")
     (description "Create and manage complex tmux sessions easily.")
