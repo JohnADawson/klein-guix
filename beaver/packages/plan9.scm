@@ -138,8 +138,7 @@ The core is basically a few lines of bash.")
     (build-system go-build-system)
     (arguments
      `(#:import-path "github.com/hugelgupf/p9/cmd/p9ufs"
-       #:unpack-path "github.com/hugelgupf/p9"
-       #:go ,go-1.20))
+       #:unpack-path "github.com/hugelgupf/p9"))
     (propagated-inputs `(("go-golang-org-x-sys" ,go-golang-org-x-sys)
                          ("go-github-com-u-root-uio-ulog" ,go-github-com-u-root-uio-ulog)))
     (home-page "https://github.com/hugelgupf/p9")
@@ -411,8 +410,7 @@ network).")
     (arguments
      `(#:import-path "github.com/hugelgupf/p9/linux"
        #:unpack-path "github.com/hugelgupf/p9"
-       #:tests? #f
-       #:go ,go-1.20))
+       #:tests? #f))
     (propagated-inputs `(("go-golang-org-x-sys" ,go-golang-org-x-sys)
                          ("go-github-com-u-root-uio-ulog" ,go-github-com-u-root-uio-ulog)))
     (home-page "https://github.com/hugelgupf/p9")
@@ -439,8 +437,7 @@ p9 supports Windows, BSD, and Linux on most Go-available architectures.")
     (arguments
      `(#:import-path "github.com/hugelgupf/p9/internal"
        #:unpack-path "github.com/hugelgupf/p9"
-       #:tests? #f
-       #:go ,go-1.20))
+       #:tests? #f))
     (propagated-inputs `(("go-golang-org-x-sys" ,go-golang-org-x-sys)
                          ("go-github-com-u-root-uio-ulog" ,go-github-com-u-root-uio-ulog)))
     (home-page "https://github.com/hugelgupf/p9")
@@ -467,8 +464,7 @@ p9 supports Windows, BSD, and Linux on most Go-available architectures.")
     (arguments
      `(#:import-path "github.com/hugelgupf/p9/vecnet"
        #:unpack-path "github.com/hugelgupf/p9"
-       #:tests? #f
-       #:go ,go-1.20))
+       #:tests? #f))
     (propagated-inputs `(("go-golang-org-x-sys" ,go-golang-org-x-sys)
                          ("go-github-com-u-root-uio-ulog" ,go-github-com-u-root-uio-ulog)))
     (home-page "https://github.com/hugelgupf/p9")
@@ -495,8 +491,7 @@ p9 supports Windows, BSD, and Linux on most Go-available architectures.")
     (arguments
      `(#:import-path "github.com/hugelgupf/p9/p9"
        #:unpack-path "github.com/hugelgupf/p9"
-       #:tests? #f
-       #:go ,go-1.20))
+       #:tests? #f))
     (propagated-inputs `(("go-golang-org-x-sys" ,go-golang-org-x-sys)
                          ("go-github-com-u-root-uio-ulog" ,go-github-com-u-root-uio-ulog)))
     (home-page "https://github.com/hugelgupf/p9")
@@ -524,8 +519,7 @@ p9 supports Windows, BSD, and Linux on most Go-available architectures.")
       (build-system go-build-system)
       (arguments
        `(#:import-path "the-dam.org/f29p"
-         #:unpack-path "the-dam.org/f29p"
-         #:go ,go-1.20))
+         #:unpack-path "the-dam.org/f29p"))
     (propagated-inputs `(("go-bazil-org-fuse" ,go-bazil-org-fuse)
                          ("go-github-com-hugelgupf-p9-p9" ,go-github-com-hugelgupf-p9-p9)
                          ("go-github-com-hugelgupf-p9-internal" ,go-github-com-hugelgupf-p9-internal)
