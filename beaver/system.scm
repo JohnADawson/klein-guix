@@ -47,6 +47,7 @@
             minimal-container
             very-minimal-container
             minimal-ovh
+            minimal-ovh-debug
             openssh-root-key
             packages
             http-reverse-proxy
@@ -75,6 +76,7 @@
             os/9mount
             os/mount.9p
             join-the-tilde-club
+            users-in-group
             os/listen
             os/shepherd-service
             listen/echo
@@ -196,6 +198,52 @@ file-like object)."
    (authorized-keys
     `(("root" ,pubkeyfile)))))
 
+(define minimal-ovh-debug
+  ;; This function of one argument returns an operating system that does
+  ;; nothing, but contains all the necessary boilerplate to be run on an OVH
+  ;; VPS and have other services added to it.
+  ;;
+  ;;Its only argument SSH-PUBLIC-KEY can be a string (of the form,
+  ;;e.g. ssh-rsa AAAAB3...fPShQ== toto) or a file-like object.
+  ;;
+  ;; Note that when called with no argument, no ssh server will be started by
+  ;; the returned operating-system and you need to add one by chaining the
+  ;; call to MINIMAL-OVH with e.g. OPENSSH-ROOT-KEY or SSH-USER, if you want
+  ;; to be able to connect to your VPS.
+  (match-lambda*
+    (((? string? ssh-public-key))
+     (->
+      (minimal-ovh)  ;; Recursive call with no args
+      (openssh-root-key (plain-file "root.pub" ssh-public-key))))
+    ((ssh-public-key)  ;; Assume file-like object
+     (->
+      (minimal-ovh)  ;; Recursive call with no args
+      (openssh-root-key ssh-public-key)))
+    (() ;; No args, return the base OS with no ssh server
+     (->
+      (operating-system
+        (locale "en_US.utf8")
+        (timezone "UTC")
+        (keyboard-layout (keyboard-layout "fr"))
+        (host-name "minimal-ovh")
+        (bootloader
+         (bootloader-configuration
+          (bootloader grub-bootloader)
+          (targets '("/dev/sda"))
+          (keyboard-layout keyboard-layout)))
+        (initrd-modules
+         (append '("virtio_scsi") %base-initrd-modules))
+        (file-systems
+         (cons (file-system
+                 (mount-point "/")
+                 (device
+                  (if (access? "/dev/sda2" F_OK)
+                      ;; As of 2022-08-28 OVH vps don't have a bios boot partition anymore
+                      ;; but support is needed for VPSs created before this date
+                     "/dev/sda2" "/dev/sda1"))
+                 (type "ext4"))
+               %base-file-systems)))
+      (add-service dhcpcd)))))
 (define minimal-ovh
   ;; This function of one argument returns an operating system that does
   ;; nothing, but contains all the necessary boilerplate to be run on an OVH
