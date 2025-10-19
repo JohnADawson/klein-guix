@@ -726,6 +726,45 @@ equally well on Linux, OpenBSD, FreeBSD, and any other OS with a FUSE
 implementation.")
     (license license:bsd-4))))
 
+(define-public git-remote-hjgit
+ (let ((revision "0")
+       (commit "ce26926d0705ff462e165cbfb29f51808763e738"))
+   (package
+     (name "git-remote-hjgit")
+     (version (git-version "20250510" revision commit))
+     (source (origin
+               (method git-fetch)
+               (uri (git-reference
+                     (url "https://git.sr.ht/~moody/tlsclient")
+                     (commit commit)))
+               (file-name (git-file-name name version))
+               (sha256
+                (base32
+                 "0wv2gcfjqsfyfg1hiwvsgyiyyhjvcrn316nj6f7snc0x9jccwjwx"))))
+    (build-system gnu-build-system)
+    (arguments
+     `(       #:tests? #f
+       #:phases
+       (modify-phases %standard-phases
+         (delete 'configure)
+         (delete 'build)
+         (replace 'install
+           ;; Easier to do it in scheme than to fix the original Makefile rule
+           (lambda* (#:key outputs #:allow-other-keys)
+             (let* ((out  (assoc-ref outputs "out"))
+                    (bin (string-append out "/bin")))
+               (install-file "git-remote-hjgit" bin)))))))
+    (native-inputs (list openssl pkg-config))
+    (propagated-inputs (list tlsclient))
+    (synopsis "Connect to 9front tlssrc from unix")
+    (home-page "http://shithub.us/moody/tlsclient/")
+    (description
+     "Most of the tlsclient code is pillaged from jsdrawterm: https://github.com/aiju/jsdrawterm
+The main difference between tlsclient and drawterm is that tlsclient has stripped out the
+plan9 kernel that runs in userspace. This means we use openssl for TLS and don't provide
+things like /mnt/term, but gain some more flexibility.")
+    (license license:bsd-4))))
+
 (define-public tlsclient
  (let ((revision "0")
        (commit "ce26926d0705ff462e165cbfb29f51808763e738"))
