@@ -194,7 +194,7 @@ This package updates bsd-finger-0.16.")
                          "gcc"))))
                   (replace 'build
                     (lambda _
-                      (invoke "make" "asp" "CC=gcc")))
+                      (invoke "make" "asp" "CC=gcc" "CFLAGS=-Wno-error=implicit-function-declaration")))
                   (replace 'install
                     (lambda* (#:key outputs #:allow-other-keys)
                       (let* ((out (assoc-ref outputs "out"))
