@@ -1413,7 +1413,7 @@ on behalf of USER via the 9P server."
     shepherd-root
     (list (shepherd-service
            (documentation (string-append "Serve " dir " on " _socket))
-            (requirement '(user-homes))
+            (requirement '(user-homes guix-daemon))
             (provision (list name))
             (start #~(make-forkexec-constructor
                       (list
