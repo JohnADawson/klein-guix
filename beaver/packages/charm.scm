@@ -284,7 +284,7 @@
      "OSEF")
     (license license:asl2.0))))
 
-(define-public go-github-com-charmbracelet-colorprofile
+(define-public go-github-com-charmbracelet-colorprofile-uptodate
   (let ((revision "1")
         (commit "ae3a0aa38a50215b7942dab2943e70c9f4bb4cd8"))
   (package
@@ -825,13 +825,13 @@ full-window, or a mix of both.")
     (license license:expat)))
 
 (define charmbracelet-update
-  ;; This is a procedure to replace OPENSSL by LIBRESSL,
-  ;; recursively.
   (package-input-rewriting `(
                              (,go-github-com-charmbracelet-x-ansi .
                               ,go-github-com-charmbracelet-x-ansi-uptodate)
                              (,go-github-com-charmbracelet-x-term .
                               ,go-github-com-charmbracelet-x-term-uptodate)
+                             (,go-github-com-charmbracelet-colorprofile .
+                              ,go-github-com-charmbracelet-colorprofile-uptodate)
                              )))
 
 
