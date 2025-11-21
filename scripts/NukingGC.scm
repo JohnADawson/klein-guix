@@ -1,3 +1,5 @@
+;;; guix gc --list-roots | sort | uniq  | grep guix-profile | cut -d/ -f6   | sort | uniq | while read user; do echo UPGRADING $user; sudo -u $user guix package -u ; done
+
 (define-module (scripts NukingGC))
 (use-modules (ice-9 regex)
              (ice-9 popen)
