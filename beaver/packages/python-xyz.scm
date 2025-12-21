@@ -42,6 +42,7 @@
   #:use-module (gnu packages crypto)
   #:use-module (gnu packages autotools)
   #:use-module (gnu services web)
+  #:use-module (beaver system)
   #:use-module ((guix licenses) #:prefix license:)
   #:use-module (ice-9 popen)
   #:use-module (ice-9 match)
@@ -932,9 +933,10 @@ render a static homepage via an index watcher.")
   (index-log-file   medecinsengreve-index-log-file   (default "/var/log/medecinsengreve/index.log"))
 
   ;; Nginx integration (optional, used when nginx service is present).
-  (domain-name      medecinsengreve-domain-name      (default "medecinsengreve.fr"))
+  (domains          medecinsengreve-domains          (default '("medecinsengreve.fr")))
   (nginx-htpasswd   medecinsengreve-nginx-htpasswd   (default "/etc/nginx/medecinsengreve.htpasswd"))
-  (nginx-listen     medecinsengreve-nginx-listen     (default 80)))
+  (nginx-listen     medecinsengreve-nginx-listen     (default 80))
+  (nginx-cert-paths medecinsengreve-nginx-cert-paths (default '())))
 
 (define medecinsengreve-accounts
   (match-lambda
@@ -946,7 +948,7 @@ render a static homepage via an index watcher.")
                                        _flag-path _interval
                                        _export-auth-salt _export-inactive _export-tokens _export-ttl _export-cookie
                                        _log-dir _app-log _index-log
-                                       _domain _htpasswd _listen)
+                                       _domains _htpasswd _listen _cert-paths)
      (list
       (user-group (name group))
       (user-account
@@ -960,7 +962,7 @@ render a static homepage via an index watcher.")
     (($ <medecinsengreve-configuration> user group state-dir static-dir tmp-dir months rpps-hashes _salt _max-field _max-days static-index _host _port pid-file _gunicorn-workers
                                         strike-db contact-db flag-path _interval
                                         _export-auth-salt _export-inactive export-tokens _export-ttl _export-cookie
-                                        log-dir _app-log _index-log _domain _htpasswd _listen)
+                                        log-dir _app-log _index-log _domains _htpasswd _listen _cert-paths)
      (with-imported-modules '((guix build utils))
        #~(begin
            (use-modules (guix build utils))
@@ -986,7 +988,7 @@ render a static homepage via an index watcher.")
     (($ <medecinsengreve-configuration> _user _group state-dir static-dir tmp-dir months rpps-hashes salt max-field max-days static-index host port pid-file gunicorn-workers
                                         strike-db contact-db flag-path interval
                                         export-auth-salt export-inactive export-tokens export-ttl export-cookie
-                                        _log-dir _app-log _index-log _domain _htpasswd _listen)
+                                        _log-dir _app-log _index-log _domains _htpasswd _listen _cert-paths)
      (list
       (string-append "MEDECINSENGREVE_STATE_DIR=" state-dir)
       (string-append "STATIC_DIR=" static-dir)
@@ -1015,7 +1017,7 @@ render a static homepage via an index watcher.")
     ((and config ($ <medecinsengreve-configuration> user group _state-dir _static-dir _tmp-dir _months _rpps-hashes _salt _max-field _max-days _static-index _host _port _pid-file _gunicorn-workers
                                                     _strike-db _contact-db _flag-path _interval
                                                     _export-auth-salt _export-inactive _export-tokens _export-ttl _export-cookie
-                                                    _log-dir app-log index-log _domain _htpasswd _listen))
+                                                    _log-dir app-log index-log _domains _htpasswd _listen _cert-paths))
      (with-imported-modules (source-module-closure
                              '((gnu build shepherd)
                                (guix build utils)))
@@ -1055,52 +1057,101 @@ render a static homepage via an index watcher.")
     (($ <medecinsengreve-configuration> _user _group _state-dir static-dir _tmp-dir _months _rpps-hashes _salt _max-field _max-days _static-index host port _pid-file _gunicorn-workers
                                         _strike-db _contact-db _flag-path _interval
                                         _export-auth-salt _export-inactive _export-tokens _export-ttl _export-cookie
-                                        _log-dir _app-log _index-log domain htpasswd listen)
+                                        _log-dir _app-log _index-log domains htpasswd listen cert-paths)
+     (define server-names
+       (if (and (list? domains) (pair? domains))
+           domains
+           (error "medecinsengreve-nginx-servers: domains must be a non-empty list" domains)))
      (define proxy-headers
        (list
         "proxy_set_header Host $host;"
         "proxy_set_header X-Real-IP $remote_addr;"
         "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;"
         "proxy_set_header X-Forwarded-Proto $scheme;"))
-
-     (list
-      (nginx-server-configuration
-       (listen (list (format #f "~a" listen)))
-       (server-name (list domain))
-       ;; Make the static directory the only server-level `root`.
-       (root static-dir)
-       (index (list "index.html"))
-       (locations
+     (define app-proxy-body
+       (cons (format #f "proxy_pass http://~a:~a;" host port)
+             proxy-headers))
+     (define auth-proxy-body
+       (append
         (list
-         ;; Named location used as an internal fallback target for `try_files`.
-         (nginx-named-location-configuration
-          (name "medecinsengreve_app")
-          (body (cons (format #f "proxy_pass http://~a:~a;" host port)
-                      proxy-headers)))
+         "auth_basic \"Restricted Access\";"
+         (format #f "auth_basic_user_file ~a;" htpasswd)
+         (format #f "proxy_pass http://~a:~a;" host port))
+        proxy-headers))
+     (define https-redirect-body
+       (list "return 301 https://$host$request_uri;"))
+     (define (resolve-fullchain domain)
+       (cond
+        [(%cert-fullchain) ((%cert-fullchain) domain)]
+        [else (string-append "/etc/ssl/certs/" domain "/fullchain.cer")]))
+     (define (resolve-privkey domain)
+       (cond
+        [(%cert-privkey) ((%cert-privkey) domain)]
+        [else (string-append "/etc/ssl/certs/" domain "/privkey.pem")]))
+     (define (cert-paths-for domain)
+       (let ((entry (assoc domain cert-paths)))
+         (if entry
+             (cdr entry)
+             (cons (resolve-fullchain domain)
+                   (resolve-privkey domain)))))
+     (define http-server
+       (nginx-server-configuration
+        (listen (list (format #f "~a" listen)))
+        (server-name server-names)
+        ;; Make the static directory the only server-level `root`.
+        (root static-dir)
+        (index (list "index.html"))
+        (locations
+         (list
+          ;; Named location used as an internal fallback target for `try_files`.
+          (nginx-named-location-configuration
+           (name "medecinsengreve_app")
+           (body app-proxy-body))
 
-         ;; Default: serve static from `root`, then proxy if missing.
-         (nginx-location-configuration
-          (uri "/")
-          (body (list "try_files $uri $uri/ @medecinsengreve_app;")))
+          ;; Default: serve static from `root`, then proxy if missing.
+          (nginx-location-configuration
+           (uri "/")
+           (body (list "try_files $uri $uri/ @medecinsengreve_app;")))
 
-         ;; Password-protect dashboard + export (always dynamic).
-         (nginx-location-configuration
-          (uri "^~ /dashboard")
-          (body (append
-                 (list
-                  "auth_basic \"Restricted Access\";"
-                  (format #f "auth_basic_user_file ~a;" htpasswd)
-                  (format #f "proxy_pass http://~a:~a;" host port))
-                 proxy-headers)))
+          ;; Force HTTPS for authenticated endpoints.
+          (nginx-location-configuration
+           (uri "^~ /dashboard")
+           (body https-redirect-body))
 
-         (nginx-location-configuration
-          (uri "= /export.csv")
-          (body (append
-                 (list
-                  "auth_basic \"Restricted Access\";"
-                  (format #f "auth_basic_user_file ~a;" htpasswd)
-                  (format #f "proxy_pass http://~a:~a;" host port))
-                 proxy-headers))))))))))
+          (nginx-location-configuration
+           (uri "= /export.csv")
+           (body https-redirect-body))))))
+     (define (https-server domain)
+       (let* ((paths (cert-paths-for domain))
+              (fullchain-path (car paths))
+              (privkey-path (cdr paths)))
+         (nginx-server-configuration
+          (listen (list (format #f "~a ssl" 443)))
+          (server-name (list domain))
+          (root static-dir)
+          (index (list "index.html"))
+          (locations
+           (list
+            (nginx-named-location-configuration
+             (name "medecinsengreve_app")
+             (body app-proxy-body))
+
+            (nginx-location-configuration
+             (uri "/")
+             (body (list "try_files $uri $uri/ @medecinsengreve_app;")))
+
+            (nginx-location-configuration
+             (uri "^~ /dashboard")
+             (body auth-proxy-body))
+
+            (nginx-location-configuration
+             (uri "= /export.csv")
+             (body auth-proxy-body))))
+          (ssl-certificate fullchain-path)
+          (ssl-certificate-key privkey-path))))
+     (append
+      (list http-server)
+      (map https-server server-names)))))
 
 (define-public medecinsengreve-service-type
   (service-type
@@ -1116,7 +1167,7 @@ render a static homepage via an index watcher.")
    (description "Run the medecinsengreve webapp (index watcher + gunicorn app server) and optionally extend nginx.")))
 
 (define* (medecinsengreve-webapp os #:key
-                                (domain "medecinsengreve.fr")
+                                (domains '("medecinsengreve.fr"))
                                 (user "medecinsengreve")
                                 (group "medecinsengreve")
                                 (host "127.0.0.1")
@@ -1150,41 +1201,62 @@ render a static homepage via an index watcher.")
 
 If nginx is already enabled in OS, the service automatically extends it with a
 server block that serves the static directory and proxies dynamic routes to the
-Flask app, with Basic Auth on /dashboard and /export.csv."
-  (operating-system
-    (inherit os)
-    (services
-     (cons
-      (service medecinsengreve-service-type
-               (medecinsengreve-configuration
-                 (domain-name domain)
-                 (user user)
-                 (group group)
-                 (host host)
-                 (port port)
-                 (pid-file pid-file)
-                 (gunicorn-workers gunicorn-workers)
-                 (nginx-listen listen)
-                 (state-directory state-directory)
-                 (static-directory static-directory)
-                 (tmp-directory tmp-directory)
-                 (months months)
-                 (rpps-hashes rpps-hashes)
-                 (salt salt)
-                 (max-field-length max-field-length)
-                 (max-selected-dates max-selected-dates)
-                 (static-index-path static-index-path)
-                 (strike-db strike-db)
-                 (contact-db contact-db)
-                 (index-rebuild-flag index-rebuild-flag)
-                 (index-interval index-interval)
-                 (export-auth-salt export-auth-salt)
-                 (export-inactive-auth-hashes export-inactive-auth-hashes)
-                 (export-active-tokens-path export-active-tokens-path)
-                 (export-token-ttl-seconds export-token-ttl-seconds)
-                 (export-token-cookie-name export-token-cookie-name)
-                 (log-directory log-directory)
-                 (app-log-file app-log-file)
-                 (index-log-file index-log-file)
-                 (nginx-htpasswd nginx-htpasswd)))
-      (operating-system-user-services os)))))
+Flask app, with Basic Auth on /dashboard and /export.csv, and HTTPS enforced for
+those endpoints. DOMAINS is a list of hostnames; HTTPS server blocks are
+generated per domain so each one can use its own certificate paths."
+  (let* ([domains
+          (if (and (list? domains) (pair? domains))
+              domains
+              (error "medecinsengreve-webapp: domains must be a non-empty list" domains))]
+         [cert-paths
+          (map
+           (lambda (domain)
+             (let ([fullchain-path
+                    (cond
+                     [(%cert-fullchain) ((%cert-fullchain) domain)]
+                     [else (string-append "/etc/ssl/certs/" domain "/fullchain.cer")])]
+                   [privkey-path
+                    (cond
+                     [(%cert-privkey) ((%cert-privkey) domain)]
+                     [else (string-append "/etc/ssl/certs/" domain "/privkey.pem")])])
+               (cons domain (cons fullchain-path privkey-path))))
+           domains)])
+    (format #t "DBG cert privkey ~a " %cert-privkey)
+    (operating-system
+      (inherit os)
+      (services
+       (cons
+        (service medecinsengreve-service-type
+                 (medecinsengreve-configuration
+                  (domains domains)
+                  (user user)
+                  (group group)
+                  (host host)
+                  (port port)
+                  (pid-file pid-file)
+                  (gunicorn-workers gunicorn-workers)
+                  (nginx-listen listen)
+                  (state-directory state-directory)
+                  (static-directory static-directory)
+                  (tmp-directory tmp-directory)
+                  (months months)
+                  (rpps-hashes rpps-hashes)
+                  (salt salt)
+                  (max-field-length max-field-length)
+                  (max-selected-dates max-selected-dates)
+                  (static-index-path static-index-path)
+                  (strike-db strike-db)
+                  (contact-db contact-db)
+                  (index-rebuild-flag index-rebuild-flag)
+                  (index-interval index-interval)
+                  (export-auth-salt export-auth-salt)
+                  (export-inactive-auth-hashes export-inactive-auth-hashes)
+                  (export-active-tokens-path export-active-tokens-path)
+                  (export-token-ttl-seconds export-token-ttl-seconds)
+                  (export-token-cookie-name export-token-cookie-name)
+                  (log-directory log-directory)
+                  (app-log-file app-log-file)
+                  (index-log-file index-log-file)
+                  (nginx-htpasswd nginx-htpasswd)
+                  (nginx-cert-paths cert-paths)))
+        (operating-system-user-services os))))))
