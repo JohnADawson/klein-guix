@@ -777,82 +777,19 @@ data types.")
     (properties '((cpe-name . "python")))
     (license license:psfl)))
 
-(define %source-root "/home/edouard/src/medecinengreve.fr")
-
-
-(define %source-root-abs (canonicalize-path %source-root))
-
-(define (source-file? file stat)
-  (define cleaned
-    ;; `local-file` sometimes passes paths starting with "./".
-    (if (string-prefix? "./" file) (substring file 2) file))
-  (define rel
-    ;; Depending on the Guix version/invocation, `file` can be absolute or
-    ;; relative. Normalize to a path relative to `%source-root`.
-    (cond
-     ((string-prefix? %source-root-abs cleaned)
-      (let* ((n (string-length %source-root-abs))
-             (rest (substring cleaned n)))
-        (if (and (> (string-length rest) 0)
-                 (char=? (string-ref rest 0) #\/))
-            (substring rest 1)
-            rest)))
-     (else cleaned)))
-  (define excluded-prefixes
-    '(".git" ".git/"
-      "__pycache__" "__pycache__/"
-      "screenshots" "screenshots/"
-      "tests" "tests/"
-      "tmp" "tmp/"))
-  (define excluded-files
-    '("ps-libreacces-personne-activite.txt"
-      "rpps_hashes.txt"
-      "contact.sqlite"
-      "strike.sqlite"
-      "strike_demo.sqlite"
-      "contact.sqlite"
-      "strike_demo.sqlite"
-      "Screen Shot 2025-12-18 at 11.17.45.png"))
-  (define (any pred lst)
-    (cond
-     ((null? lst) #f)
-     ((pred (car lst)) #t)
-     (else (any pred (cdr lst)))))
-
-  (cond
-   ((any (lambda (p) (string-prefix? p rel)) excluded-prefixes) #f)
-   ((any (lambda (f) (string=? f rel)) excluded-files) #f)
-   ;; Always allow directories (unless excluded) so `local-file` recursion can
-   ;; descend into the source tree. Filtering is done at the file level below.
-   ((eq? 'directory (stat:type stat)) #t)
-   ((or (string-prefix? "static/" rel)
-        (string-prefix? "templates/" rel)
-        (string-prefix? "plots/" rel))
-    #t)
-   ((member rel
-            '("AGENTS.md"
-              "Makefile"
-              "README.org"
-              "anonymize.py"
-              "app.py"
-              "config.py"
-              "dashboard.py"
-              "dashboard_demo.py"
-              "date_picker.py"
-              "index.py"
-              "requirements.txt"
-              "specialites.txt"
-              "sql.py"))
-    #t)
-   (else #f)))
-
 (define-public medecinsengreve
   (package
     (name "medecinsengreve")
     (version "0.0.0")
-    (source (local-file %source-root "medecinsengreve-src"
-                        #:recursive? #t
-                        #:select? source-file?))
+    (source
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://gitlab.com/edouardklein/medecinsengreve.fr")
+             (commit version)))
+       (file-name (git-file-name name version))
+       (sha256
+        (base32 "0yxfcpb1702nb30lw6zkbwplzbz387f20rrp97w2fjnjrchab17b"))))
     (build-system gnu-build-system)
     (arguments
      (list
