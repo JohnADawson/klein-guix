@@ -8,7 +8,7 @@
 set -euxo pipefail
 
 read -r -d '' USAGE <<'EOF' || true  # Making set -e happy, read will error on EOF because POSIX
-test-container.sh (nonet|hostnet|sharednet|vm) <options> <container.scm> [<cmd>]
+test-container.sh (nonet|hostnet|sharednet|vm) <options> <container.scm> [<cmd>] [<qemu options>]
 
 Starts the OS defined in <container.scm>, run <cmd> in it if provided.
 
@@ -53,7 +53,7 @@ sudo echo Caching sudo passwd
 
 case "$TYPE" in
     vm)
-        sudo "$CONTAINER_SCRIPT"  # Not in background because the qemu takes over the tty
+        sudo "$CONTAINER_SCRIPT" $5 # Not in background because the qemu takes over the tty
         ;;
     nonet|sharednet|hostnet)
         sudo "$CONTAINER_SCRIPT" "${CONTAINER_ARGS[@]}" &

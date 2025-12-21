@@ -438,7 +438,15 @@ for Erlang/Elixir.")
            erlang-sqlite3
            erlang-unicode-util-compat
            erlang-xmpp-1.10
-           erlang-yconf))
+           erlang-yconf
+           python
+           python-omemo-dr
+           python-lxml
+           python-beautifulsoup4
+           python-pygments
+           python-cryptography
+           python-typeguard
+           ))
     (arguments
      (list
       #:phases
