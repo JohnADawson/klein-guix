@@ -41,6 +41,7 @@
   #:use-module (gnu packages xml)
   #:use-module (gnu packages crypto)
   #:use-module (gnu packages autotools)
+  #:use-module (gnu services web)
   #:use-module ((guix licenses) #:prefix license:)
   #:use-module (ice-9 popen)
   #:use-module (ice-9 match)
@@ -48,7 +49,7 @@
   #:use-module (ice-9 textual-ports)
   #:use-module (srfi srfi-9)
   #:use-module (srfi srfi-9 gnu)
-  #:export (requisomatic-webapp))
+  #:export (requisomatic-webapp medecinsengreve-webapp))
 
 (define-public python-ipaddr
   (package
@@ -251,31 +252,12 @@
                                      (gnu build shepherd)
                                      (gnu system file-systems))
                         (make-forkexec-constructor
-                         ;(make-forkexec-constructor/container ;; I can't make this work, the mappings below don't work, so fuckit for now
                          '(#$(file-append serviceable-requisomatic "/bin/requisomatic-server") #$db-file #$bind-to #$pid-file)
                          #:directory (string-append #$requisomatic "/bin/requisomatic/")
                          #:pid-file #$pid-file
                          #:log-file #$log-file
                          #:user #$user
                          #:group #$group
-                         ;; #:mappings `(
-                         ;;              (file-system-mapping
-                         ;;               (source ,(dirname #$pid-file))
-                         ;;               (target source)
-                         ;;               (writable? #t))
-                         ;;              (file-system-mapping
-                         ;;               (source ,(dirname #$log-file))
-                         ;;               (target source)
-                         ;;               (writable? #t))
-                         ;;              (file-system-mapping
-                         ;;               (source ,(dirname $db-file))
-                         ;;               (target source)
-                         ;;               (writable? #t))
-                         ;;              (file-system-mapping
-                         ;;               (source "/run/current-system/profile/")
-                         ;;               (target source)
-                         ;;               (writable? #t)))
-
                          )))
              (stop #~(make-kill-destructor))))))))
 
@@ -794,3 +776,478 @@ packages; exception-based error handling; and very high level dynamic
 data types.")
     (properties '((cpe-name . "python")))
     (license license:psfl)))
+
+(define %source-root "/home/edouard/src/medecinengreve.fr")
+
+
+(define %source-root-abs (canonicalize-path %source-root))
+
+(define (source-file? file stat)
+  (define cleaned
+    ;; `local-file` sometimes passes paths starting with "./".
+    (if (string-prefix? "./" file) (substring file 2) file))
+  (define rel
+    ;; Depending on the Guix version/invocation, `file` can be absolute or
+    ;; relative. Normalize to a path relative to `%source-root`.
+    (cond
+     ((string-prefix? %source-root-abs cleaned)
+      (let* ((n (string-length %source-root-abs))
+             (rest (substring cleaned n)))
+        (if (and (> (string-length rest) 0)
+                 (char=? (string-ref rest 0) #\/))
+            (substring rest 1)
+            rest)))
+     (else cleaned)))
+  (define excluded-prefixes
+    '(".git" ".git/"
+      "__pycache__" "__pycache__/"
+      "screenshots" "screenshots/"
+      "tests" "tests/"
+      "tmp" "tmp/"))
+  (define excluded-files
+    '("ps-libreacces-personne-activite.txt"
+      "rpps_hashes.txt"
+      "contact.sqlite"
+      "strike.sqlite"
+      "strike_demo.sqlite"
+      "contact.sqlite"
+      "strike_demo.sqlite"
+      "Screen Shot 2025-12-18 at 11.17.45.png"))
+  (define (any pred lst)
+    (cond
+     ((null? lst) #f)
+     ((pred (car lst)) #t)
+     (else (any pred (cdr lst)))))
+
+  (cond
+   ((any (lambda (p) (string-prefix? p rel)) excluded-prefixes) #f)
+   ((any (lambda (f) (string=? f rel)) excluded-files) #f)
+   ;; Always allow directories (unless excluded) so `local-file` recursion can
+   ;; descend into the source tree. Filtering is done at the file level below.
+   ((eq? 'directory (stat:type stat)) #t)
+   ((or (string-prefix? "static/" rel)
+        (string-prefix? "templates/" rel)
+        (string-prefix? "plots/" rel))
+    #t)
+   ((member rel
+            '("AGENTS.md"
+              "Makefile"
+              "README.org"
+              "anonymize.py"
+              "app.py"
+              "config.py"
+              "dashboard.py"
+              "dashboard_demo.py"
+              "date_picker.py"
+              "index.py"
+              "requirements.txt"
+              "specialites.txt"
+              "sql.py"))
+    #t)
+   (else #f)))
+
+(define-public medecinsengreve
+  (package
+    (name "medecinsengreve")
+    (version "0.0.0")
+    (source (local-file %source-root "medecinsengreve-src"
+                        #:recursive? #t
+                        #:select? source-file?))
+    (build-system gnu-build-system)
+    (arguments
+     (list
+      #:tests? #f
+      #:phases
+      #~(modify-phases %standard-phases
+          (delete 'configure)
+          (delete 'build)
+          (delete 'check)
+          (replace 'install
+            (lambda* (#:key outputs #:allow-other-keys)
+              (use-modules (guix build utils))
+              (let* ((out (assoc-ref outputs "out"))
+                     (appdir (string-append out "/share/medecinsengreve"))
+                     (bindir (string-append out "/bin")))
+                (mkdir-p appdir)
+                ;; gnu-build-system builds out-of-tree, so during 'install' we
+                ;; are typically in the build directory, with sources in
+                ;; ../source. Fall back to "." for robustness.
+                (let ((src (if (file-exists? "../source") "../source" ".")))
+                  (copy-recursively src appdir))
+                (mkdir-p bindir)
+
+	                (call-with-output-file (string-append bindir "/medecinsengreve")
+	                  (lambda (port)
+	                    (format port "#!/bin/sh\n")
+	                    (format port "set -e\n")
+	                    (format port "[ -r /run/current-system/profile/etc/profile ] && . /run/current-system/profile/etc/profile\n")
+	                    (format port "set -u\n")
+	                    (format port "STATE_DIR=\"${MEDECINSENGREVE_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/medecinsengreve}\"\n")
+	                    (format port "STATIC_DIR=\"${STATIC_DIR:-$STATE_DIR/static}\"\n")
+	                    (format port "TMP_DIR=\"$STATE_DIR/tmp\"\n")
+	                    (format port "PID_FILE=\"${PID_FILE:-$STATE_DIR/gunicorn.pid}\"\n")
+	                    (format port "GUNICORN_WORKERS=\"${GUNICORN_WORKERS:-2}\"\n")
+	                    (format port "mkdir -p \"$STATIC_DIR\" \"$TMP_DIR\"\n")
+	                    (format port "mkdir -p \"$(dirname \"$PID_FILE\")\"\n")
+	                    (format port "export STRIKE_DB=\"${STRIKE_DB:-$STATE_DIR/strike.sqlite}\"\n")
+	                    (format port "export CONTACT_DB=\"${CONTACT_DB:-$STATE_DIR/contact.sqlite}\"\n")
+	                    (format port "export INDEX_REBUILD_FLAG=\"${INDEX_REBUILD_FLAG:-$TMP_DIR/index-rebuild.flag}\"\n")
+	                    (format port "export EXPORT_ACTIVE_TOKENS_PATH=\"${EXPORT_ACTIVE_TOKENS_PATH:-$TMP_DIR/export-active-tokens.tsv}\"\n")
+	                    (format port "export STATIC_DIR\n")
+	                    (format port "if [ ! -f \"$STATIC_DIR/invalid-inputs.html\" ]; then cp \"~a/static/invalid-inputs.html\" \"$STATIC_DIR/invalid-inputs.html\"; fi\n" appdir)
+	                    (format port "if [ ! -f \"$STATIC_DIR/app.css\" ]; then cp \"~a/static/app.css\" \"$STATIC_DIR/app.css\"; fi\n" appdir)
+	                    (format port "if [ ! -f \"$STATIC_DIR/jm-logo-only.svg\" ]; then cp \"~a/static/jm-logo-only.svg\" \"$STATIC_DIR/jm-logo-only.svg\"; fi\n" appdir)
+	                    (format port "if [ ! -f \"$STATIC_DIR/index.html\" ]; then PYTHONPATH=\"~a${PYTHONPATH:+:$PYTHONPATH}\" python3 \"~a/index.py\" --once --db-path \"$STRIKE_DB\" --output \"$STATIC_DIR/index.html\"; fi\n" appdir appdir)
+	                    (format port "export PYTHONPATH=\"~a${PYTHONPATH:+:$PYTHONPATH}\"\n" appdir)
+	                    (format port "HOST=\"${HOST:-127.0.0.1}\"\n")
+	                    (format port "PORT=\"${PORT:-5000}\"\n")
+	                    (format port "exec \"~a\" --workers \"$GUNICORN_WORKERS\" --bind \"$HOST:$PORT\" --pid \"$PID_FILE\" --access-logfile - --error-logfile - app:app\n"
+	                            #$(file-append gunicorn "/bin/gunicorn"))))
+                (chmod (string-append bindir "/medecinsengreve") #o555)
+
+	                (call-with-output-file (string-append bindir "/medecinsengreve-index-watch")
+	                  (lambda (port)
+	                    (format port "#!/bin/sh\n")
+	                    (format port "set -e\n")
+	                    (format port "[ -r /run/current-system/profile/etc/profile ] && . /run/current-system/profile/etc/profile\n")
+	                    (format port "set -u\n")
+	                    (format port "STATE_DIR=\"${MEDECINSENGREVE_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/medecinsengreve}\"\n")
+	                    (format port "STATIC_DIR=\"${STATIC_DIR:-$STATE_DIR/static}\"\n")
+	                    (format port "TMP_DIR=\"$STATE_DIR/tmp\"\n")
+	                    (format port "mkdir -p \"$STATIC_DIR\" \"$TMP_DIR\"\n")
+	                    (format port "export STRIKE_DB=\"${STRIKE_DB:-$STATE_DIR/strike.sqlite}\"\n")
+                    (format port "export INDEX_REBUILD_FLAG=\"${INDEX_REBUILD_FLAG:-$TMP_DIR/index-rebuild.flag}\"\n")
+                    (format port "if [ ! -f \"$STATIC_DIR/invalid-inputs.html\" ]; then cp \"~a/static/invalid-inputs.html\" \"$STATIC_DIR/invalid-inputs.html\"; fi\n" appdir)
+                    (format port "if [ ! -f \"$STATIC_DIR/app.css\" ]; then cp \"~a/static/app.css\" \"$STATIC_DIR/app.css\"; fi\n" appdir)
+                    (format port "if [ ! -f \"$STATIC_DIR/jm-logo-only.svg\" ]; then cp \"~a/static/jm-logo-only.svg\" \"$STATIC_DIR/jm-logo-only.svg\"; fi\n" appdir)
+                    (format port "export PYTHONPATH=\"~a${PYTHONPATH:+:$PYTHONPATH}\"\n" appdir)
+                    (format port "exec python3 \"~a/index.py\" --db-path \"$STRIKE_DB\" --output \"$STATIC_DIR/index.html\" --flag \"$INDEX_REBUILD_FLAG\" --interval \"${INDEX_DEBOUNCE_SECONDS:-1.0}\"\n" appdir)))
+	                (chmod (string-append bindir "/medecinsengreve-index-watch") #o555)
+	                #t))))))
+	    (propagated-inputs
+	     (list python
+	           gunicorn
+	           python-flask
+	           python-seaborn
+	           python-matplotlib
+	           python-pandas))
+    (home-page "https://medecinsengreve.fr/")
+    (synopsis "Flask web app for strike declarations")
+    (description
+     "A small Flask web application to record strike intent declarations and
+render a static homepage via an index watcher.")
+    (license license:agpl3+)))
+
+;; --- System service ---------------------------------------------------------
+
+(define-record-type* <medecinsengreve-configuration>
+  medecinsengreve-configuration make-medecinsengreve-configuration
+  medecinsengreve-configuration?
+  (user             medecinsengreve-user             (default "medecinsengreve"))
+  (group            medecinsengreve-group            (default "medecinsengreve"))
+
+  ;; Where the service keeps its mutable state (DBs, static output, temp files).
+  (state-directory  medecinsengreve-state-directory  (default "/var/lib/medecinsengreve"))
+  (static-directory medecinsengreve-static-directory (default "/var/lib/medecinsengreve/static"))
+  (tmp-directory    medecinsengreve-tmp-directory    (default "/var/lib/medecinsengreve/tmp"))
+
+  ;; App configuration (mirrors config.py; values are passed via env vars).
+  (months           medecinsengreve-months           (default '("2026-01" "2026-02")))
+  (rpps-hashes      medecinsengreve-rpps-hashes      (default "/var/lib/medecinsengreve/rpps_hashes.txt"))
+  (salt             medecinsengreve-salt             (default ""))
+  (max-field-length medecinsengreve-max-field-length (default 1024))
+  (max-selected-dates medecinsengreve-max-selected-dates
+                      (default 62)) ; 2 months * 31 days by default
+  (static-index-path medecinsengreve-static-index-path
+                     (default "/var/lib/medecinsengreve/static/index.html"))
+
+  ;; App endpoints.
+  (host             medecinsengreve-host             (default "127.0.0.1"))
+  (port             medecinsengreve-port             (default 5000))
+  (pid-file         medecinsengreve-pid-file         (default "/var/run/medecinsengreve/gunicorn.pid"))
+  (gunicorn-workers medecinsengreve-gunicorn-workers (default 2))
+
+  ;; Databases.
+  (strike-db        medecinsengreve-strike-db        (default "/var/lib/medecinsengreve/strike.sqlite"))
+  (contact-db       medecinsengreve-contact-db       (default "/var/lib/medecinsengreve/contact.sqlite"))
+
+  ;; Index watcher configuration.
+  (index-rebuild-flag medecinsengreve-index-rebuild-flag
+                      (default "/var/lib/medecinsengreve/tmp/index-rebuild.flag"))
+  (index-interval     medecinsengreve-index-interval
+                      (default 1.0))
+
+  ;; `/export.csv` authentication config (mirrors config.py; values are passed via env vars).
+  (export-auth-salt            medecinsengreve-export-auth-salt
+                               (default "test-salt"))
+  (export-inactive-auth-hashes medecinsengreve-export-inactive-auth-hashes
+                               (default '("d8547d5eb00490babe8e8dfd60b22bc5865e8b025bbb429de14c9c5992a77f56")))
+  (export-active-tokens-path   medecinsengreve-export-active-tokens-path
+                               (default "/var/lib/medecinsengreve/tmp/export-active-tokens.tsv"))
+  (export-token-ttl-seconds    medecinsengreve-export-token-ttl-seconds
+                               (default 5.0))
+  (export-token-cookie-name    medecinsengreve-export-token-cookie-name
+                               (default "export_token"))
+
+  ;; Logs.
+  (log-directory    medecinsengreve-log-directory    (default "/var/log/medecinsengreve"))
+  (app-log-file     medecinsengreve-app-log-file     (default "/var/log/medecinsengreve/app.log"))
+  (index-log-file   medecinsengreve-index-log-file   (default "/var/log/medecinsengreve/index.log"))
+
+  ;; Nginx integration (optional, used when nginx service is present).
+  (domain-name      medecinsengreve-domain-name      (default "medecinsengreve.fr"))
+  (nginx-htpasswd   medecinsengreve-nginx-htpasswd   (default "/etc/nginx/medecinsengreve.htpasswd"))
+  (nginx-listen     medecinsengreve-nginx-listen     (default 80)))
+
+(define medecinsengreve-accounts
+  (match-lambda
+    (($ <medecinsengreve-configuration> user group
+                                       _state-dir _static-dir _tmp-dir
+                                       _months _rpps-hashes _salt _max-field _max-days _static-index
+                                       _host _port _pid-file _gunicorn-workers
+                                       _strike-db _contact-db
+                                       _flag-path _interval
+                                       _export-auth-salt _export-inactive _export-tokens _export-ttl _export-cookie
+                                       _log-dir _app-log _index-log
+                                       _domain _htpasswd _listen)
+     (list
+      (user-group (name group))
+      (user-account
+       (name user)
+       (group group)
+       (system? #t)
+       (comment "medecinsengreve service user"))))))
+
+(define medecinsengreve-activation
+  (match-lambda
+    (($ <medecinsengreve-configuration> user group state-dir static-dir tmp-dir months rpps-hashes _salt _max-field _max-days static-index _host _port pid-file _gunicorn-workers
+                                        strike-db contact-db flag-path _interval
+                                        _export-auth-salt _export-inactive export-tokens _export-ttl _export-cookie
+                                        log-dir _app-log _index-log _domain _htpasswd _listen)
+     (with-imported-modules '((guix build utils))
+       #~(begin
+           (use-modules (guix build utils))
+           (define (uid name) (passwd:uid (getpwnam name)))
+           (define (gid name) (group:gid (getgrnam name)))
+           (for-each mkdir-p (list #$state-dir #$static-dir #$tmp-dir #$log-dir (dirname #$pid-file)))
+           (chown #$state-dir (uid #$user) (gid #$group))
+           (chown #$static-dir (uid #$user) (gid #$group))
+           (chown #$tmp-dir (uid #$user) (gid #$group))
+           (chown #$log-dir (uid #$user) (gid #$group))
+           (chown (dirname #$pid-file) (uid #$user) (gid #$group))
+           ;; Ensure parent directories exist for paths we expect to create.
+           (mkdir-p (dirname #$strike-db))
+           (mkdir-p (dirname #$contact-db))
+           (mkdir-p (dirname #$flag-path))
+           (mkdir-p (dirname #$rpps-hashes))
+           (mkdir-p (dirname #$export-tokens))
+           (mkdir-p (dirname #$static-index))
+           #t)))))
+
+(define (medecinsengreve-env config)
+  (match config
+    (($ <medecinsengreve-configuration> _user _group state-dir static-dir tmp-dir months rpps-hashes salt max-field max-days static-index host port pid-file gunicorn-workers
+                                        strike-db contact-db flag-path interval
+                                        export-auth-salt export-inactive export-tokens export-ttl export-cookie
+                                        _log-dir _app-log _index-log _domain _htpasswd _listen)
+     (list
+      (string-append "MEDECINSENGREVE_STATE_DIR=" state-dir)
+      (string-append "STATIC_DIR=" static-dir)
+      (string-append "STRIKE_DB=" strike-db)
+      (string-append "CONTACT_DB=" contact-db)
+      (string-append "INDEX_REBUILD_FLAG=" flag-path)
+      (string-append "INDEX_DEBOUNCE_SECONDS=" (number->string interval))
+      (string-append "MONTHS=" (string-join months ","))
+      (string-append "RPPS_HASHES=" rpps-hashes)
+      (string-append "SALT=" salt)
+      (string-append "MAX_FIELD_LENGTH=" (number->string max-field))
+      (string-append "MAX_SELECTED_DATES=" (number->string max-days))
+      (string-append "STATIC_INDEX=" static-index)
+      (string-append "EXPORT_AUTH_SALT=" export-auth-salt)
+      (string-append "EXPORT_INACTIVE_AUTH_HASHES=" (string-join export-inactive ","))
+      (string-append "EXPORT_ACTIVE_TOKENS_PATH=" export-tokens)
+      (string-append "EXPORT_TOKEN_TTL_SECONDS=" (number->string export-ttl))
+      (string-append "EXPORT_TOKEN_COOKIE_NAME=" export-cookie)
+      (string-append "HOST=" host)
+      (string-append "PORT=" (number->string port))
+      (string-append "PID_FILE=" pid-file)
+      (string-append "GUNICORN_WORKERS=" (number->string gunicorn-workers))))))
+
+(define medecinsengreve-shepherd-services
+  (match-lambda
+    ((and config ($ <medecinsengreve-configuration> user group _state-dir _static-dir _tmp-dir _months _rpps-hashes _salt _max-field _max-days _static-index _host _port _pid-file _gunicorn-workers
+                                                    _strike-db _contact-db _flag-path _interval
+                                                    _export-auth-salt _export-inactive _export-tokens _export-ttl _export-cookie
+                                                    _log-dir app-log index-log _domain _htpasswd _listen))
+     (with-imported-modules (source-module-closure
+                             '((gnu build shepherd)
+                               (guix build utils)))
+       (list
+        (shepherd-service
+         (provision '(medecinsengreve-index-watch))
+         (requirement '(user-processes))
+         (documentation "Rebuild static index.html when data changes.")
+         (auto-start? #t)
+         (start #~(begin
+                    (use-modules (gnu build shepherd))
+                    (make-forkexec-constructor
+                     (list #$(file-append medecinsengreve "/bin/medecinsengreve-index-watch"))
+                     #:environment-variables '#$(medecinsengreve-env config)
+                     #:user #$user
+                     #:group #$group
+                     #:log-file #$index-log)))
+         (stop #~(make-kill-destructor)))
+
+        (shepherd-service
+         (provision '(medecinsengreve))
+         (requirement '(user-processes networking medecinsengreve-index-watch))
+         (documentation "Run the medecinsengreve web application via gunicorn.")
+         (auto-start? #t)
+         (start #~(begin
+                    (use-modules (gnu build shepherd))
+                    (make-forkexec-constructor
+                     (list #$(file-append medecinsengreve "/bin/medecinsengreve"))
+                     #:environment-variables '#$(medecinsengreve-env config)
+                     #:user #$user
+                     #:group #$group
+                     #:log-file #$app-log)))
+         (stop #~(make-kill-destructor))))))))
+
+(define (medecinsengreve-nginx-servers config)
+  (match config
+    (($ <medecinsengreve-configuration> _user _group _state-dir static-dir _tmp-dir _months _rpps-hashes _salt _max-field _max-days _static-index host port _pid-file _gunicorn-workers
+                                        _strike-db _contact-db _flag-path _interval
+                                        _export-auth-salt _export-inactive _export-tokens _export-ttl _export-cookie
+                                        _log-dir _app-log _index-log domain htpasswd listen)
+     (define proxy-headers
+       (list
+        "proxy_set_header Host $host;"
+        "proxy_set_header X-Real-IP $remote_addr;"
+        "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;"
+        "proxy_set_header X-Forwarded-Proto $scheme;"))
+
+     (list
+      (nginx-server-configuration
+       (listen (list (format #f "~a" listen)))
+       (server-name (list domain))
+       ;; Make the static directory the only server-level `root`.
+       (root static-dir)
+       (index (list "index.html"))
+       (locations
+        (list
+         ;; Named location used as an internal fallback target for `try_files`.
+         (nginx-named-location-configuration
+          (name "medecinsengreve_app")
+          (body (cons (format #f "proxy_pass http://~a:~a;" host port)
+                      proxy-headers)))
+
+         ;; Default: serve static from `root`, then proxy if missing.
+         (nginx-location-configuration
+          (uri "/")
+          (body (list "try_files $uri $uri/ @medecinsengreve_app;")))
+
+         ;; Password-protect dashboard + export (always dynamic).
+         (nginx-location-configuration
+          (uri "^~ /dashboard")
+          (body (append
+                 (list
+                  "auth_basic \"Restricted Access\";"
+                  (format #f "auth_basic_user_file ~a;" htpasswd)
+                  (format #f "proxy_pass http://~a:~a;" host port))
+                 proxy-headers)))
+
+         (nginx-location-configuration
+          (uri "= /export.csv")
+          (body (append
+                 (list
+                  "auth_basic \"Restricted Access\";"
+                  (format #f "auth_basic_user_file ~a;" htpasswd)
+                  (format #f "proxy_pass http://~a:~a;" host port))
+                 proxy-headers))))))))))
+
+(define-public medecinsengreve-service-type
+  (service-type
+   (name 'medecinsengreve)
+   (extensions
+    (list (service-extension account-service-type medecinsengreve-accounts)
+          (service-extension activation-service-type medecinsengreve-activation)
+          (service-extension shepherd-root-service-type medecinsengreve-shepherd-services)
+          ;; If nginx is present in the OS, add our server block to it.
+          (service-extension nginx-service-type medecinsengreve-nginx-servers)
+          (service-extension profile-service-type (const (list medecinsengreve)))))
+   (default-value (medecinsengreve-configuration))
+   (description "Run the medecinsengreve webapp (index watcher + gunicorn app server) and optionally extend nginx.")))
+
+(define* (medecinsengreve-webapp os #:key
+                                (domain "medecinsengreve.fr")
+                                (user "medecinsengreve")
+                                (group "medecinsengreve")
+                                (host "127.0.0.1")
+                                (port 5000)
+                                (pid-file "/var/run/medecinsengreve/gunicorn.pid")
+                                (gunicorn-workers 2)
+                                (listen 80)
+                                (state-directory "/var/lib/medecinsengreve")
+                                (static-directory "/var/lib/medecinsengreve/static")
+                                (tmp-directory "/var/lib/medecinsengreve/tmp")
+                                (months '("2026-01"))
+                                (rpps-hashes "/var/lib/medecinsengreve/rpps_hashes.txt")
+                                (salt #f)
+                                (max-field-length 1024)
+                                (max-selected-dates 62)
+                                (static-index-path "/var/lib/medecinsengreve/static/index.html")
+                                (strike-db "/var/lib/medecinsengreve/strike.sqlite")
+                                (contact-db "/var/lib/medecinsengreve/contact.sqlite")
+                                (index-rebuild-flag "/var/lib/medecinsengreve/tmp/index-rebuild.flag")
+                                (index-interval 1.0)
+                                (export-auth-salt #f)
+                                (export-inactive-auth-hashes '())
+                                (export-active-tokens-path "/var/lib/medecinsengreve/tmp/export-active-tokens.tsv")
+                                (export-token-ttl-seconds 5.0)
+                                (export-token-cookie-name "export_token")
+                                (log-directory "/var/log/medecinsengreve")
+                                (app-log-file "/var/log/medecinsengreve/app.log")
+                                (index-log-file "/var/log/medecinsengreve/index.log")
+                                (nginx-htpasswd "/etc/nginx/medecinsengreve.htpasswd"))
+  "Return a copy of OS with the medecinsengreve service added.
+
+If nginx is already enabled in OS, the service automatically extends it with a
+server block that serves the static directory and proxies dynamic routes to the
+Flask app, with Basic Auth on /dashboard and /export.csv."
+  (operating-system
+    (inherit os)
+    (services
+     (cons
+      (service medecinsengreve-service-type
+               (medecinsengreve-configuration
+                 (domain-name domain)
+                 (user user)
+                 (group group)
+                 (host host)
+                 (port port)
+                 (pid-file pid-file)
+                 (gunicorn-workers gunicorn-workers)
+                 (nginx-listen listen)
+                 (state-directory state-directory)
+                 (static-directory static-directory)
+                 (tmp-directory tmp-directory)
+                 (months months)
+                 (rpps-hashes rpps-hashes)
+                 (salt salt)
+                 (max-field-length max-field-length)
+                 (max-selected-dates max-selected-dates)
+                 (static-index-path static-index-path)
+                 (strike-db strike-db)
+                 (contact-db contact-db)
+                 (index-rebuild-flag index-rebuild-flag)
+                 (index-interval index-interval)
+                 (export-auth-salt export-auth-salt)
+                 (export-inactive-auth-hashes export-inactive-auth-hashes)
+                 (export-active-tokens-path export-active-tokens-path)
+                 (export-token-ttl-seconds export-token-ttl-seconds)
+                 (export-token-cookie-name export-token-cookie-name)
+                 (log-directory log-directory)
+                 (app-log-file app-log-file)
+                 (index-log-file index-log-file)
+                 (nginx-htpasswd nginx-htpasswd)))
+      (operating-system-user-services os)))))
