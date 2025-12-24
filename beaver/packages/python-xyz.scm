@@ -781,7 +781,7 @@ data types.")
 (define-public medecinsengreve
   (package
     (name "medecinsengreve")
-    (version "0.0.0")
+    (version "0.0.2")
     (source
      (origin
        (method git-fetch)
@@ -790,7 +790,7 @@ data types.")
              (commit version)))
        (file-name (git-file-name name version))
        (sha256
-        (base32 "0yxfcpb1702nb30lw6zkbwplzbz387f20rrp97w2fjnjrchab17b"))))
+        (base32 "1d90by652gwz269ml821bkg7vf3rj0z8170pvz2b62cslgj0l3l5"))))
     (build-system gnu-build-system)
     (arguments
      (list
