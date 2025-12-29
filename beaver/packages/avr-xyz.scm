@@ -307,6 +307,30 @@ complicated buffering strategies.")
      "Package serial is a cross-platform serial library for the Go language.")
     (license license:bsd-3)))
 
+(define-public go-github-com-s-urbaniak-uevent
+  (package
+    (name "go-github-com-s-urbaniak-uevent")
+    (version "1.0.1")
+    (source
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://github.com/s-urbaniak/uevent")
+             (commit (string-append "v" version))))
+       (file-name (git-file-name name version))
+       (sha256
+        (base32 "1r5zbpma4nsq7pvgjil9wyq07r2ddpn5569iv2qkkx3dlr4c0pvd"))))
+    (build-system go-build-system)
+    (arguments
+     (list
+      #:import-path "github.com/s-urbaniak/uevent"))
+    (home-page "https://github.com/s-urbaniak/uevent")
+    (synopsis "Linux uevent bindings for Go")
+    (description
+     "Package uevent provides bindings for reading and decoding Linux kernel uevent
+events.")
+    (license license:asl2.0)))
+
 (define-public go-github-com-arduino-go-serial-utils
   (package
     (name "go-github-com-arduino-go-serial-utils")
@@ -639,6 +663,93 @@ started by double-clicking on Windows?")
 approach.")
     (license license:expat)))
 
+(define-public arduino-serial-discovery
+  (package
+    (name "arduino-serial-discovery")
+    (version "1.3.5")
+    (source
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://github.com/arduino/serial-discovery")
+             (commit (string-append "v" version))))
+       (file-name (git-file-name name version))
+       (sha256
+        (base32 "0m74hwqbih524plh8hhifdgpzznqxmh4nmyx36lrp8cxh70kd39v"))))
+    (build-system go-build-system)
+    (arguments
+     (list
+      #:import-path "github.com/arduino/serial-discovery"
+      #:tests? #f))
+    (propagated-inputs
+     (list go-go-bug-st-serial
+           go-github-com-s-urbaniak-uevent
+           go-github-com-arduino-go-properties-orderedmap
+           go-github-com-arduino-pluggable-discovery-protocol-handler))
+    (home-page "https://github.com/arduino/serial-discovery")
+    (synopsis "Pluggable discovery tool for serial ports")
+    (description
+     "Serial-discovery is a pluggable discovery tool that reports boards connected
+via serial ports.")
+    (license license:gpl3)))
+
+(define-public arduino-mdns-discovery
+  (package
+    (name "arduino-mdns-discovery")
+    (version "1.0.8")
+    (source
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://github.com/arduino/mdns-discovery")
+             (commit (string-append "v" version))))
+       (file-name (git-file-name name version))
+       (sha256
+        (base32 "0ymdgzci6qwnxpmcp8wl6qx5zbzha2mp9jyfxhq6phsbajbkxhdd"))))
+    (build-system go-build-system)
+    (arguments
+     (list
+      #:import-path "github.com/arduino/mdns-discovery"
+      #:tests? #f))
+    (propagated-inputs
+     (list go-github-com-hashicorp-mdns
+           go-github-com-arduino-go-properties-orderedmap
+           go-github-com-arduino-pluggable-discovery-protocol-handler))
+    (home-page "https://github.com/arduino/mdns-discovery")
+    (synopsis "Pluggable mDNS discovery tool")
+    (description
+     "Mdns-discovery is a pluggable discovery tool that finds boards exposed over
+Bonjour/mDNS.")
+    (license license:gpl3)))
+
+(define-public arduino-serial-monitor
+  (package
+    (name "arduino-serial-monitor")
+    (version "0.9.1")
+    (source
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://github.com/arduino/serial-monitor")
+             (commit (string-append "v" version))))
+       (file-name (git-file-name name version))
+       (sha256
+        (base32 "19vj7aasnpny6qx0piddkzrnknvvrsxqk27362fx4mlwvq5j8887"))))
+    (build-system go-build-system)
+    (arguments
+     (list
+      #:import-path "github.com/arduino/serial-monitor"
+      #:tests? #f))
+    (propagated-inputs
+     (list go-go-bug-st-serial
+           go-github-com-arduino-pluggable-monitor-protocol-handler))
+    (home-page "https://github.com/arduino/serial-monitor")
+    (synopsis "Pluggable serial monitor tool")
+    (description
+     "Serial-monitor is a pluggable monitor tool for interacting with boards over
+serial connections.")
+    (license license:gpl3)))
+
 (define-public arduino-cli
   (package
     (name "arduino-cli")
@@ -656,7 +767,86 @@ approach.")
     (arguments
      (list
       #:import-path "github.com/arduino/arduino-cli"
-      #:tests? #f))
+      #:tests? #f
+      #:phases
+      #~(modify-phases %standard-phases
+          (add-after 'install 'install-builtin-tools
+            (lambda* (#:key inputs outputs #:allow-other-keys)
+              (let* ((out (assoc-ref outputs "out"))
+                     (data-dir (string-append out "/share/arduino-cli"))
+                     (tools-dir (string-append data-dir "/packages/builtin/tools"))
+                     (serial-version #$(package-version arduino-serial-discovery))
+                     (mdns-version #$(package-version arduino-mdns-discovery))
+                     (monitor-version #$(package-version arduino-serial-monitor))
+                     (serial-discovery
+                      (assoc-ref inputs "arduino-serial-discovery"))
+                     (mdns-discovery
+                      (assoc-ref inputs "arduino-mdns-discovery"))
+                     (serial-monitor
+                      (assoc-ref inputs "arduino-serial-monitor")))
+                (mkdir-p (string-append tools-dir "/serial-discovery/" serial-version))
+                (copy-file (string-append serial-discovery "/bin/serial-discovery")
+                           (string-append tools-dir "/serial-discovery/" serial-version
+                                          "/serial-discovery"))
+                (chmod (string-append tools-dir "/serial-discovery/" serial-version
+                                      "/serial-discovery")
+                       #o555)
+                (mkdir-p (string-append tools-dir "/mdns-discovery/" mdns-version))
+                (copy-file (string-append mdns-discovery "/bin/mdns-discovery")
+                           (string-append tools-dir "/mdns-discovery/" mdns-version
+                                          "/mdns-discovery"))
+                (chmod (string-append tools-dir "/mdns-discovery/" mdns-version
+                                      "/mdns-discovery")
+                       #o555)
+                (mkdir-p (string-append tools-dir "/serial-monitor/" monitor-version))
+                (copy-file (string-append serial-monitor "/bin/serial-monitor")
+                           (string-append tools-dir "/serial-monitor/" monitor-version
+                                          "/serial-monitor"))
+                (chmod (string-append tools-dir "/serial-monitor/" monitor-version
+                                      "/serial-monitor")
+                       #o555)
+                #t)))
+          (add-after 'install-builtin-tools 'wrap-arduino-cli
+            (lambda* (#:key outputs #:allow-other-keys)
+              (let* ((out (assoc-ref outputs "out"))
+                     (real (string-append out "/bin/.arduino-cli-real"))
+                     (wrapper (string-append out "/bin/arduino-cli"))
+                     (tools-dir
+                      (string-append out "/share/arduino-cli/packages/builtin/tools"))
+                     (serial-version #$(package-version arduino-serial-discovery))
+                     (mdns-version #$(package-version arduino-mdns-discovery))
+                     (monitor-version #$(package-version arduino-serial-monitor)))
+                (rename-file wrapper real)
+                (call-with-output-file wrapper
+                  (lambda (port)
+                    (format port "#!~a\n" (which "bash"))
+                    (format port "set -e\n")
+                    (format port "data_dir=\"${ARDUINO_DATA_DIR:-$HOME/.arduino15}\"\n")
+                    (format port "tools_src=\"~a\"\n" tools-dir)
+                    (format port "tools_dst=\"$data_dir/packages/builtin/tools\"\n")
+                    (format port "install_tool() {\n")
+                    (format port "  tool=\"$1\"\n")
+                    (format port "  version=\"$2\"\n")
+                    (format port "  src=\"$tools_src/$tool/$version/$tool\"\n")
+                    (format port "  dst_dir=\"$tools_dst/$tool/$version\"\n")
+                    (format port "  dst=\"$dst_dir/$tool\"\n")
+                    (format port "  if [ ! -x \"$dst\" ]; then\n")
+                    (format port "    mkdir -p \"$dst_dir\"\n")
+                    (format port "    cp -f \"$src\" \"$dst\"\n")
+                    (format port "    chmod 755 \"$dst\"\n")
+                    (format port "  fi\n")
+                    (format port "}\n")
+                    (format port "install_tool serial-discovery ~a\n" serial-version)
+                    (format port "install_tool mdns-discovery ~a\n" mdns-version)
+                    (format port "install_tool serial-monitor ~a\n" monitor-version)
+                    (format port "export ARDUINO_DATA_DIR=\"$data_dir\"\n")
+                    (format port "exec -a \"${0##*/}\" \"~a\" \"$@\"\n" real)))
+                (chmod wrapper #o555)
+                #t))))))
+    (inputs
+     (list arduino-serial-discovery
+           arduino-mdns-discovery
+           arduino-serial-monitor))
     (propagated-inputs
      (list go-github-com-mailru-easyjson
            go-gopkg-in-yaml-v3
