@@ -14,6 +14,7 @@
   #:use-module (gnu packages golang-web)
   #:use-module (gnu packages golang-xyz)
   #:use-module (gnu packages cross-toolchain)
+  #:use-module (gnu packages code)
   #:use-module (gnu packages flashing-tools)
   #:use-module (gnu packages web))
 
@@ -770,7 +771,15 @@ serial connections.")
     (arguments
      (list
       #:install-plan
-      #~'(("." "share/arduino-cli/arduino-avr-core"))))
+      #~'(("." "share/arduino-cli/arduino-avr-core"))
+      #:phases
+      #~(modify-phases %standard-phases
+          (add-after 'unpack 'patch-platform
+            (lambda _
+              (substitute* "platform.txt"
+                (("^compiler\\.c\\.elf\\.extra_flags=.*$")
+                 "compiler.c.elf.extra_flags=-B{runtime.tools.avr-gcc.path}/avr/lib/\n"))
+              #t)))))
     (home-page "https://github.com/arduino/ArduinoCore-avr")
     (synopsis "Arduino AVR core platform files")
     (description
@@ -808,6 +817,7 @@ libraries for AVR-based Arduino boards.")
                      (serial-version #$(package-version arduino-serial-discovery))
                      (mdns-version #$(package-version arduino-mdns-discovery))
                      (monitor-version #$(package-version arduino-serial-monitor))
+                     (ctags-version #$(package-version universal-ctags))
                      (avr-core-version #$(package-version arduino-avr-core))
                      (toolchain-version #$(package-version gcc-cross-avr-toolchain))
                      (avrdude-version #$(package-version avrdude))
@@ -817,6 +827,8 @@ libraries for AVR-based Arduino boards.")
                       (assoc-ref inputs "arduino-mdns-discovery"))
                      (serial-monitor
                       (assoc-ref inputs "arduino-serial-monitor"))
+                     (ctags
+                      (assoc-ref inputs "universal-ctags"))
                      (avr-core
                       (assoc-ref inputs "arduino-avr-core"))
                      (toolchain
@@ -843,6 +855,11 @@ libraries for AVR-based Arduino boards.")
                                           "/serial-monitor"))
                 (chmod (string-append tools-dir "/serial-monitor/" monitor-version
                                       "/serial-monitor")
+                       #o555)
+                (mkdir-p (string-append tools-dir "/ctags/" ctags-version))
+                (copy-file (string-append ctags "/bin/ctags")
+                           (string-append tools-dir "/ctags/" ctags-version "/ctags"))
+                (chmod (string-append tools-dir "/ctags/" ctags-version "/ctags")
                        #o555)
                 (mkdir-p indexes-dir)
                 (call-with-output-file (string-append indexes-dir "/package_index.json")
@@ -875,6 +892,7 @@ libraries for AVR-based Arduino boards.")
                      (serial-version #$(package-version arduino-serial-discovery))
                      (mdns-version #$(package-version arduino-mdns-discovery))
                      (monitor-version #$(package-version arduino-serial-monitor))
+                     (ctags-version #$(package-version universal-ctags))
                      (avr-core-version #$(package-version arduino-avr-core))
                      (toolchain-version #$(package-version gcc-cross-avr-toolchain))
                      (avrdude-version #$(package-version avrdude)))
@@ -931,6 +949,12 @@ libraries for AVR-based Arduino boards.")
                             avrdude-version)
                     (format port "\"$data_dir/packages/arduino/tools/avrdude/~a\"\n"
                             avrdude-version)
+                    (format port "toolchain_bin=\"$data_dir/packages/arduino/tools/avr-gcc/~a/bin\"\n"
+                            toolchain-version)
+                    (format port "if [ -d \"$toolchain_bin\" ]; then\n")
+                    (format port "  export PATH=\"$toolchain_bin:$PATH\"\n")
+                    (format port "fi\n")
+                    (format port "install_tool ctags ~a\n" ctags-version)
                     (format port "install_tool serial-discovery ~a\n" serial-version)
                     (format port "install_tool mdns-discovery ~a\n" mdns-version)
                     (format port "install_tool serial-monitor ~a\n" monitor-version)
@@ -943,6 +967,7 @@ libraries for AVR-based Arduino boards.")
            arduino-mdns-discovery
            arduino-serial-monitor
            arduino-avr-core
+           universal-ctags
            gcc-cross-avr-toolchain
            avrdude))
     (propagated-inputs
