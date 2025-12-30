@@ -1,4 +1,5 @@
 (define-module (beaver packages avr-xyz)
+  #:use-module (guix build-system copy)
   #:use-module (guix build-system go)
   #:use-module (guix gexp)
   #:use-module (guix git-download)
@@ -12,6 +13,8 @@
   #:use-module (gnu packages golang-vcs)
   #:use-module (gnu packages golang-web)
   #:use-module (gnu packages golang-xyz)
+  #:use-module (gnu packages cross-toolchain)
+  #:use-module (gnu packages flashing-tools)
   #:use-module (gnu packages web))
 
 (define-public go-fortio-org-safecast
@@ -750,6 +753,31 @@ Bonjour/mDNS.")
 serial connections.")
     (license license:gpl3)))
 
+(define-public arduino-avr-core
+  (package
+    (name "arduino-avr-core")
+    (version "1.8.6")
+    (source
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://github.com/arduino/ArduinoCore-avr")
+             (commit version)))
+       (file-name (git-file-name name version))
+       (sha256
+        (base32 "1p5xvx24xkv8jvzgqm398lbxlfqprqbyhd77i16dq6f3s2nqdyn1"))))
+    (build-system copy-build-system)
+    (arguments
+     (list
+      #:install-plan
+      #~'(("." "share/arduino-cli/arduino-avr-core"))))
+    (home-page "https://github.com/arduino/ArduinoCore-avr")
+    (synopsis "Arduino AVR core platform files")
+    (description
+     "Arduino AVR core containing platform definitions, variants, bootloaders, and
+libraries for AVR-based Arduino boards.")
+    (license (list license:lgpl2.1+ license:gpl2+ license:gpl3+))))
+
 (define-public arduino-cli
   (package
     (name "arduino-cli")
@@ -776,15 +804,25 @@ serial connections.")
                      (data-dir (string-append out "/share/arduino-cli"))
                      (tools-dir (string-append data-dir "/packages/builtin/tools"))
                      (indexes-dir (string-append data-dir "/indexes"))
+                     (arduino-dir (string-append data-dir "/packages/arduino"))
                      (serial-version #$(package-version arduino-serial-discovery))
                      (mdns-version #$(package-version arduino-mdns-discovery))
                      (monitor-version #$(package-version arduino-serial-monitor))
+                     (avr-core-version #$(package-version arduino-avr-core))
+                     (toolchain-version #$(package-version gcc-cross-avr-toolchain))
+                     (avrdude-version #$(package-version avrdude))
                      (serial-discovery
                       (assoc-ref inputs "arduino-serial-discovery"))
                      (mdns-discovery
                       (assoc-ref inputs "arduino-mdns-discovery"))
                      (serial-monitor
-                      (assoc-ref inputs "arduino-serial-monitor")))
+                      (assoc-ref inputs "arduino-serial-monitor"))
+                     (avr-core
+                      (assoc-ref inputs "arduino-avr-core"))
+                     (toolchain
+                      (assoc-ref inputs "gcc-cross-avr-toolchain"))
+                     (avrdude
+                      (assoc-ref inputs "avrdude")))
                 (mkdir-p (string-append tools-dir "/serial-discovery/" serial-version))
                 (copy-file (string-append serial-discovery "/bin/serial-discovery")
                            (string-append tools-dir "/serial-discovery/" serial-version
@@ -813,6 +851,17 @@ serial connections.")
                 (call-with-output-file (string-append indexes-dir "/library_index.json")
                   (lambda (port)
                     (display "{\n  \"libraries\": []\n}\n" port)))
+                (let* ((avr-core-src (string-append avr-core "/share/arduino-cli/arduino-avr-core"))
+                       (avr-core-dest (string-append arduino-dir "/hardware/avr/" avr-core-version))
+                       (avr-tools-dir (string-append arduino-dir "/tools")))
+                  (mkdir-p (string-append arduino-dir "/hardware/avr"))
+                  (copy-recursively avr-core-src avr-core-dest)
+                  (mkdir-p (string-append avr-tools-dir "/avr-gcc"))
+                  (symlink toolchain
+                           (string-append avr-tools-dir "/avr-gcc/" toolchain-version))
+                  (mkdir-p (string-append avr-tools-dir "/avrdude"))
+                  (symlink avrdude
+                           (string-append avr-tools-dir "/avrdude/" avrdude-version)))
                 #t)))
           (add-after 'install-builtin-tools 'wrap-arduino-cli
             (lambda* (#:key outputs #:allow-other-keys)
@@ -822,9 +871,13 @@ serial connections.")
                      (tools-dir
                       (string-append out "/share/arduino-cli/packages/builtin/tools"))
                      (indexes-dir (string-append out "/share/arduino-cli/indexes"))
+                     (arduino-dir (string-append out "/share/arduino-cli/packages/arduino"))
                      (serial-version #$(package-version arduino-serial-discovery))
                      (mdns-version #$(package-version arduino-mdns-discovery))
-                     (monitor-version #$(package-version arduino-serial-monitor)))
+                     (monitor-version #$(package-version arduino-serial-monitor))
+                     (avr-core-version #$(package-version arduino-avr-core))
+                     (toolchain-version #$(package-version gcc-cross-avr-toolchain))
+                     (avrdude-version #$(package-version avrdude)))
                 (rename-file wrapper real)
                 (call-with-output-file wrapper
                   (lambda (port)
@@ -833,6 +886,7 @@ serial connections.")
                     (format port "data_dir=\"${ARDUINO_DATA_DIR:-$HOME/.arduino15}\"\n")
                     (format port "tools_src=\"~a\"\n" tools-dir)
                     (format port "indexes_src=\"~a\"\n" indexes-dir)
+                    (format port "arduino_src=\"~a\"\n" arduino-dir)
                     (format port "tools_dst=\"$data_dir/packages/builtin/tools\"\n")
                     (format port "install_index() {\n")
                     (format port "  name=\"$1\"\n")
@@ -841,6 +895,14 @@ serial connections.")
                     (format port "  if [ ! -f \"$dst\" ]; then\n")
                     (format port "    mkdir -p \"$data_dir\"\n")
                     (format port "    cp -f \"$src\" \"$dst\"\n")
+                    (format port "  fi\n")
+                    (format port "}\n")
+                    (format port "link_dir() {\n")
+                    (format port "  src=\"$1\"\n")
+                    (format port "  dst=\"$2\"\n")
+                    (format port "  if [ ! -e \"$dst\" ]; then\n")
+                    (format port "    mkdir -p \"$(dirname \"$dst\")\"\n")
+                    (format port "    ln -s \"$src\" \"$dst\"\n")
                     (format port "  fi\n")
                     (format port "}\n")
                     (format port "install_tool() {\n")
@@ -857,6 +919,18 @@ serial connections.")
                     (format port "}\n")
                     (format port "install_index package_index.json\n")
                     (format port "install_index library_index.json\n")
+                    (format port "link_dir \"$arduino_src/hardware/avr/~a\" "
+                            avr-core-version)
+                    (format port "\"$data_dir/packages/arduino/hardware/avr/~a\"\n"
+                            avr-core-version)
+                    (format port "link_dir \"$arduino_src/tools/avr-gcc/~a\" "
+                            toolchain-version)
+                    (format port "\"$data_dir/packages/arduino/tools/avr-gcc/~a\"\n"
+                            toolchain-version)
+                    (format port "link_dir \"$arduino_src/tools/avrdude/~a\" "
+                            avrdude-version)
+                    (format port "\"$data_dir/packages/arduino/tools/avrdude/~a\"\n"
+                            avrdude-version)
                     (format port "install_tool serial-discovery ~a\n" serial-version)
                     (format port "install_tool mdns-discovery ~a\n" mdns-version)
                     (format port "install_tool serial-monitor ~a\n" monitor-version)
@@ -867,7 +941,10 @@ serial connections.")
     (inputs
      (list arduino-serial-discovery
            arduino-mdns-discovery
-           arduino-serial-monitor))
+           arduino-serial-monitor
+           arduino-avr-core
+           gcc-cross-avr-toolchain
+           avrdude))
     (propagated-inputs
      (list go-github-com-mailru-easyjson
            go-gopkg-in-yaml-v3
