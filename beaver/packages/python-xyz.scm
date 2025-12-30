@@ -781,7 +781,7 @@ data types.")
 (define-public medecinsengreve
   (package
     (name "medecinsengreve")
-    (version "0.0.2")
+    (version "0.1.1")
     (source
      (origin
        (method git-fetch)
@@ -790,7 +790,7 @@ data types.")
              (commit version)))
        (file-name (git-file-name name version))
        (sha256
-        (base32 "1d90by652gwz269ml821bkg7vf3rj0z8170pvz2b62cslgj0l3l5"))))
+        (base32 "0ghprgmsxr82s8h75nkksbgfwkbk8hfb65pbxqzzrh192pj8dsvf"))))
     (build-system gnu-build-system)
     (arguments
      (list
@@ -835,6 +835,7 @@ data types.")
 	                    (format port "if [ ! -f \"$STATIC_DIR/invalid-inputs.html\" ]; then cp \"~a/static/invalid-inputs.html\" \"$STATIC_DIR/invalid-inputs.html\"; fi\n" appdir)
 	                    (format port "if [ ! -f \"$STATIC_DIR/app.css\" ]; then cp \"~a/static/app.css\" \"$STATIC_DIR/app.css\"; fi\n" appdir)
 	                    (format port "if [ ! -f \"$STATIC_DIR/jm-logo-only.svg\" ]; then cp \"~a/static/jm-logo-only.svg\" \"$STATIC_DIR/jm-logo-only.svg\"; fi\n" appdir)
+	                    (format port "if [ ! -d \"$STATIC_DIR/kit\" ]; then cp -r \"~a/static/kit\" \"$STATIC_DIR/kit\"; fi\n" appdir)
 	                    (format port "if [ ! -f \"$STATIC_DIR/index.html\" ]; then PYTHONPATH=\"~a${PYTHONPATH:+:$PYTHONPATH}\" python3 \"~a/index.py\" --once --db-path \"$STRIKE_DB\" --output \"$STATIC_DIR/index.html\"; fi\n" appdir appdir)
 	                    (format port "export PYTHONPATH=\"~a${PYTHONPATH:+:$PYTHONPATH}\"\n" appdir)
 	                    (format port "HOST=\"${HOST:-127.0.0.1}\"\n")
@@ -858,6 +859,7 @@ data types.")
                     (format port "if [ ! -f \"$STATIC_DIR/invalid-inputs.html\" ]; then cp \"~a/static/invalid-inputs.html\" \"$STATIC_DIR/invalid-inputs.html\"; fi\n" appdir)
                     (format port "if [ ! -f \"$STATIC_DIR/app.css\" ]; then cp \"~a/static/app.css\" \"$STATIC_DIR/app.css\"; fi\n" appdir)
                     (format port "if [ ! -f \"$STATIC_DIR/jm-logo-only.svg\" ]; then cp \"~a/static/jm-logo-only.svg\" \"$STATIC_DIR/jm-logo-only.svg\"; fi\n" appdir)
+                    (format port "if [ ! -d \"$STATIC_DIR/kit\" ]; then cp -r \"~a/static/kit\" \"$STATIC_DIR/kit\"; fi\n" appdir)
                     (format port "export PYTHONPATH=\"~a${PYTHONPATH:+:$PYTHONPATH}\"\n" appdir)
                     (format port "exec python3 \"~a/index.py\" --db-path \"$STRIKE_DB\" --output \"$STATIC_DIR/index.html\" --flag \"$INDEX_REBUILD_FLAG\" --interval \"${INDEX_DEBOUNCE_SECONDS:-1.0}\"\n" appdir)))
 	                (chmod (string-append bindir "/medecinsengreve-index-watch") #o555)
