@@ -781,7 +781,7 @@ data types.")
 (define-public medecinsengreve
   (package
     (name "medecinsengreve")
-    (version "0.1.1")
+    (version "0.2.0")
     (source
      (origin
        (method git-fetch)
@@ -790,7 +790,7 @@ data types.")
              (commit version)))
        (file-name (git-file-name name version))
        (sha256
-        (base32 "0ghprgmsxr82s8h75nkksbgfwkbk8hfb65pbxqzzrh192pj8dsvf"))))
+        (base32 "01apf9s2vwvsxf61h13c81cw8zzx118pni96304w50mwq0vsr2y9"))))
     (build-system gnu-build-system)
     (arguments
      (list
@@ -831,6 +831,7 @@ data types.")
 	                    (format port "export CONTACT_DB=\"${CONTACT_DB:-$STATE_DIR/contact.sqlite}\"\n")
 	                    (format port "export INDEX_REBUILD_FLAG=\"${INDEX_REBUILD_FLAG:-$TMP_DIR/index-rebuild.flag}\"\n")
 	                    (format port "export EXPORT_ACTIVE_TOKENS_PATH=\"${EXPORT_ACTIVE_TOKENS_PATH:-$TMP_DIR/export-active-tokens.tsv}\"\n")
+	                    (format port "export EXPORT_STAGING_DIR=\"${EXPORT_STAGING_DIR:-$TMP_DIR}\"\n")
 	                    (format port "export STATIC_DIR\n")
 	                    (format port "if [ ! -f \"$STATIC_DIR/invalid-inputs.html\" ]; then cp \"~a/static/invalid-inputs.html\" \"$STATIC_DIR/invalid-inputs.html\"; fi\n" appdir)
 	                    (format port "if [ ! -f \"$STATIC_DIR/app.css\" ]; then cp \"~a/static/app.css\" \"$STATIC_DIR/app.css\"; fi\n" appdir)
@@ -917,7 +918,7 @@ render a static homepage via an index watcher.")
   (index-interval     medecinsengreve-index-interval
                       (default 1.0))
 
-  ;; `/export.csv` authentication config (mirrors config.py; values are passed via env vars).
+  ;; `/export.zip` authentication config (mirrors config.py; values are passed via env vars).
   (export-auth-salt            medecinsengreve-export-auth-salt
                                (default "test-salt"))
   (export-inactive-auth-hashes medecinsengreve-export-inactive-auth-hashes
@@ -1009,6 +1010,7 @@ render a static homepage via an index watcher.")
       (string-append "EXPORT_ACTIVE_TOKENS_PATH=" export-tokens)
       (string-append "EXPORT_TOKEN_TTL_SECONDS=" (number->string export-ttl))
       (string-append "EXPORT_TOKEN_COOKIE_NAME=" export-cookie)
+      (string-append "EXPORT_STAGING_DIR=" tmp-dir)
       (string-append "HOST=" host)
       (string-append "PORT=" (number->string port))
       (string-append "PID_FILE=" pid-file)
@@ -1121,7 +1123,7 @@ render a static homepage via an index watcher.")
            (body https-redirect-body))
 
           (nginx-location-configuration
-           (uri "= /export.csv")
+           (uri "= /export.zip")
            (body https-redirect-body))))))
      (define (https-server domain)
        (let* ((paths (cert-paths-for domain))
@@ -1147,7 +1149,7 @@ render a static homepage via an index watcher.")
              (body auth-proxy-body))
 
             (nginx-location-configuration
-             (uri "= /export.csv")
+             (uri "= /export.zip")
              (body auth-proxy-body))))
           (ssl-certificate fullchain-path)
           (ssl-certificate-key privkey-path))))
@@ -1203,7 +1205,7 @@ render a static homepage via an index watcher.")
 
 If nginx is already enabled in OS, the service automatically extends it with a
 server block that serves the static directory and proxies dynamic routes to the
-Flask app, with Basic Auth on /dashboard and /export.csv, and HTTPS enforced for
+Flask app, with Basic Auth on /dashboard and /export.zip, and HTTPS enforced for
 those endpoints. DOMAINS is a list of hostnames; HTTPS server blocks are
 generated per domain so each one can use its own certificate paths."
   (let* ([domains
