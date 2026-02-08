@@ -781,7 +781,7 @@ data types.")
 (define-public medecinsengreve
   (package
     (name "medecinsengreve")
-    (version "0.2.0")
+    (version "0.4.2")
     (source
      (origin
        (method git-fetch)
@@ -790,7 +790,7 @@ data types.")
              (commit version)))
        (file-name (git-file-name name version))
        (sha256
-        (base32 "01apf9s2vwvsxf61h13c81cw8zzx118pni96304w50mwq0vsr2y9"))))
+        (base32 "0y80x6yxmz7rclplf2mpcrbi9794403ch7lm1pypr84pfpx1wk64"))))
     (build-system gnu-build-system)
     (arguments
      (list
@@ -835,6 +835,7 @@ data types.")
 	                    (format port "export STATIC_DIR\n")
 	                    (format port "if [ ! -f \"$STATIC_DIR/invalid-inputs.html\" ]; then cp \"~a/static/invalid-inputs.html\" \"$STATIC_DIR/invalid-inputs.html\"; fi\n" appdir)
 	                    (format port "if [ ! -f \"$STATIC_DIR/app.css\" ]; then cp \"~a/static/app.css\" \"$STATIC_DIR/app.css\"; fi\n" appdir)
+                            (format port "if [ ! -f \"$STATIC_DIR/requisition.html\" ]; then cp \"~a/static/requisition.html\" \"$STATIC_DIR/requisition.html\"; fi\n" appdir)
 	                    (format port "if [ ! -f \"$STATIC_DIR/jm-logo-only.svg\" ]; then cp \"~a/static/jm-logo-only.svg\" \"$STATIC_DIR/jm-logo-only.svg\"; fi\n" appdir)
 	                    (format port "if [ ! -d \"$STATIC_DIR/kit\" ]; then cp -r \"~a/static/kit\" \"$STATIC_DIR/kit\"; fi\n" appdir)
 	                    (format port "if [ ! -f \"$STATIC_DIR/index.html\" ]; then PYTHONPATH=\"~a${PYTHONPATH:+:$PYTHONPATH}\" python3 \"~a/index.py\" --once --db-path \"$STRIKE_DB\" --output \"$STATIC_DIR/index.html\"; fi\n" appdir appdir)
@@ -859,6 +860,7 @@ data types.")
                     (format port "export INDEX_REBUILD_FLAG=\"${INDEX_REBUILD_FLAG:-$TMP_DIR/index-rebuild.flag}\"\n")
                     (format port "if [ ! -f \"$STATIC_DIR/invalid-inputs.html\" ]; then cp \"~a/static/invalid-inputs.html\" \"$STATIC_DIR/invalid-inputs.html\"; fi\n" appdir)
                     (format port "if [ ! -f \"$STATIC_DIR/app.css\" ]; then cp \"~a/static/app.css\" \"$STATIC_DIR/app.css\"; fi\n" appdir)
+                    (format port "if [ ! -f \"$STATIC_DIR/requisition.html\" ]; then cp \"~a/static/requisition.html\" \"$STATIC_DIR/requisition.html\"; fi\n" appdir)
                     (format port "if [ ! -f \"$STATIC_DIR/jm-logo-only.svg\" ]; then cp \"~a/static/jm-logo-only.svg\" \"$STATIC_DIR/jm-logo-only.svg\"; fi\n" appdir)
                     (format port "if [ ! -d \"$STATIC_DIR/kit\" ]; then cp -r \"~a/static/kit\" \"$STATIC_DIR/kit\"; fi\n" appdir)
                     (format port "export PYTHONPATH=\"~a${PYTHONPATH:+:$PYTHONPATH}\"\n" appdir)
