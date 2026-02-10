@@ -48,6 +48,7 @@
             very-minimal-container
             minimal-ovh
             minimal-ovh-debug
+            minimal-guix-hosting-com
             openssh-root-key
             packages
             http-reverse-proxy
@@ -244,6 +245,7 @@ file-like object)."
                  (type "ext4"))
                %base-file-systems)))
       (add-service dhcpcd)))))
+
 (define minimal-ovh
   ;; This function of one argument returns an operating system that does
   ;; nothing, but contains all the necessary boilerplate to be run on an OVH
@@ -290,6 +292,39 @@ file-like object)."
                  (type "ext4"))
                %base-file-systems)))
       (add-service dhcpcd)))))
+
+(define minimal-guix-hosting-com
+  ;; Minimal VM-friendly base for mbr-qcow2-btrfs images.
+  ;; No SSH service and no tenant-specific networking configuration.
+  (operating-system
+    (locale "en_US.utf8")
+    (timezone "UTC")
+    (keyboard-layout (keyboard-layout "us"))
+    (host-name "minimal-guix-hosting-com")
+    (bootloader
+     (bootloader-configuration
+      (bootloader grub-bootloader)
+      ;; Expected VM disk wiring:
+      ;;   -drive if=none,id=guix-root-disk,file=IMAGE.qcow2,format=qcow2
+      ;;   -device virtio-blk-pci,drive=guix-root-disk,serial=guix-root
+      ;; This makes the whole-disk node stable at:
+      ;;   /dev/disk/by-id/virtio-guix-root
+      (targets '("/dev/disk/by-id/virtio-guix-root"))
+      (keyboard-layout keyboard-layout)))
+    (initrd-modules
+     (append '("virtio_blk" "btrfs")
+             %base-initrd-modules))
+    (kernel-arguments '("console=ttyS0,115200"))
+    (file-systems
+     (cons (file-system
+             (mount-point "/")
+             ;; Keep the root file-system label aligned with the disk serial.
+             (device (file-system-label "guix-root"))
+             (type "btrfs"))
+           %base-file-systems))
+    (users %base-user-accounts)
+    (packages %base-packages)
+    (services %base-services)))
 
 (define (packages os . packages)
   "Return a copy of OS (an operating-system) edited in such a way that the given
