@@ -14,6 +14,7 @@
   #:use-module (gnu services shepherd)
   #:use-module (gnu services ssh)
   #:use-module (gnu services networking)
+  #:use-module (gnu services ndppd)
   #:use-module (gnu services telephony)
   #:use-module (gnu services sysctl)
   #:use-module (gnu bootloader)
@@ -76,6 +77,7 @@
             os/permaudit
             os/9mount
             os/mount.9p
+            os/ndppd-vbridge
             join-the-tilde-club
             users-in-group
             os/listen
@@ -976,6 +978,46 @@ mount.9p wrapper is installed, which implies it is setuid root."
                      #:mode #o555
                      #:owner "root"
                      #:group "users")))))
+
+(define* (os/ndppd-vbridge os upstream-interface ipv6-range name)
+  "Return a copy of OS that creates a bridge named \"vbr-NAME\" with host-side
+address fe80::1/64 and adds an ndppd rule proxying IPV6-RANGE from
+UPSTREAM-INTERFACE to that bridge."
+  (let* ((bridge-name (string-append "vbr-" name))
+         (bridge-provision
+          (string->symbol (string-append "vbridge-" name)))
+         (proxy
+          (ndppd-proxy-configuration
+           (interface upstream-interface)
+           (router? #t)
+           (timeout 500)
+           (autowire? #f)
+           (promiscuous? #f)
+           (rules
+            (list (ndppd-rule-configuration
+                   (address ipv6-range)
+                   (method 'iface)
+                   (interface bridge-name))))))
+         (os* (if (any (lambda (service)
+                         (eq? (service-kind service) ndppd-service-type))
+                       (operating-system-user-services os))
+                  os
+                  (add-service os ndppd))))
+    (-> os*
+        (extend-service ndppd (list proxy))
+        (extend-service
+         static-networking
+         (list (static-networking
+                (provision (list bridge-provision))
+                (links
+                 (list (network-link
+                        (name bridge-name)
+                        (type 'bridge)
+                        (arguments '()))))
+                (addresses
+                 (list (network-address
+                        (device bridge-name)
+                        (value "fe80::1/64"))))))))))
 
 (define* (join-the-tilde-club os #:key
                               (users #f)
