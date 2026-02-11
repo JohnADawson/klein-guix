@@ -76,7 +76,7 @@
                  (call-with-output-file target (lambda (_) #t))
                  (truncate-file target size))
                (apply invoke
-                      `("fakeroot" "mkfs.btrfs"
+                      `("unshare" "--map-root-user" "mkfs.btrfs"
                         "-r" ,root
                         "-L" ,label
                         ,@(if uuid
