@@ -1005,6 +1005,12 @@ UPSTREAM-INTERFACE to that bridge."
                   (add-service os ndppd))))
     (-> os*
         (extend-service ndppd (list proxy))
+        (modify-service
+         sysctl
+         config => (settings (append
+                              (sysctl-configuration-settings config)
+                              '(("net.ipv6.conf.all.forwarding" . "1")
+                                ("net.ipv6.conf.default.forwarding" . "1")))))
         (extend-service
          static-networking
          (list (static-networking
