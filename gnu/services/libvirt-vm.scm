@@ -3,6 +3,7 @@
 
 (define-module (gnu services libvirt-vm)
   #:use-module (gnu services)
+  #:use-module (gnu packages virtualization)
   #:use-module (guix gexp)
   #:use-module (guix records)
   #:use-module (ice-9 format)
@@ -197,25 +198,33 @@
      "</domain>\n")))
 
 (define (libvirt-vm-etc-files config)
+  (define base-etc-files
+    `(("libvirt/secrets"
+       ,(computed-file
+         "libvirt-secrets"
+         #~(mkdir #$output)))
+      ("libvirt/nwfilter"
+       ,(file-append libvirt "/etc/libvirt/nwfilter"))))
   (let ((vms (libvirt-vm-configuration-vms config)))
-  (assert-unique-vm-names vms)
-  (append-map
-   (lambda (vm)
-     (let* ((name (libvirt-vm-domain-configuration-name vm))
-            (xml-file-name (string-append name ".xml"))
-            (xml-source
-             (plain-file xml-file-name
-                         (libvirt-vm->xml vm)))
-            (xml-entry
-             `(,(string-append "libvirt/qemu/" xml-file-name)
-               ,xml-source)))
-       (if (libvirt-vm-domain-configuration-autostart? vm)
-           (cons xml-entry
-                 (list
-                  `(,(string-append "libvirt/qemu/autostart/" xml-file-name)
-                    ,xml-source)))
-           (list xml-entry))))
-   vms)))
+    (assert-unique-vm-names vms)
+    (append base-etc-files
+            (append-map
+             (lambda (vm)
+               (let* ((name (libvirt-vm-domain-configuration-name vm))
+                      (xml-file-name (string-append name ".xml"))
+                      (xml-source
+                       (plain-file xml-file-name
+                                   (libvirt-vm->xml vm)))
+                      (xml-entry
+                       `(,(string-append "libvirt/qemu/" xml-file-name)
+                         ,xml-source)))
+                 (if (libvirt-vm-domain-configuration-autostart? vm)
+                     (cons xml-entry
+                           (list
+                            `(,(string-append "libvirt/qemu/autostart/" xml-file-name)
+                              ,xml-source)))
+                     (list xml-entry))))
+             vms))))
 
 (define libvirt-vm-service-type
   (service-type
@@ -234,4 +243,5 @@
 @file{/etc/libvirt/qemu}.  When @code{autostart?} is true, install the matching
 entry in @file{/etc/libvirt/qemu/autostart}.  Extend this service with
 additional @code{libvirt-vm-domain-configuration} records provided as
-lists.")))
+lists.  Also install declarative @file{/etc/libvirt/secrets} and
+@file{/etc/libvirt/nwfilter}.")))
