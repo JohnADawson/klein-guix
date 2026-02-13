@@ -316,7 +316,7 @@ file-like object)."
     (initrd-modules
      (append '("virtio_blk" "btrfs")
              %base-initrd-modules))
-    (kernel-arguments '("console=ttyS0,115200"))
+    (kernel-arguments '("console=tty0" "console=ttyS0,115200n8"))
     (file-systems
      (cons (file-system
              (mount-point "/")
