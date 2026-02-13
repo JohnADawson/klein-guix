@@ -10,17 +10,20 @@
   #:use-module (ice-9 regex)
   #:use-module (rnrs arithmetic bitwise)
   #:use-module (srfi srfi-1)
-  #:export (libvirt-vm-configuration
+  #:export (libvirt-vm-domain-configuration
+            libvirt-vm-domain-configuration?
+            libvirt-vm-domain-configuration-name
+            libvirt-vm-domain-configuration-memory
+            libvirt-vm-domain-configuration-image-path
+            libvirt-vm-domain-configuration-vcpu
+            libvirt-vm-domain-configuration-bridge
+            libvirt-vm-domain-configuration-mac-address
+            libvirt-vm-domain-configuration-domain-type
+            libvirt-vm-domain-configuration-disk-format
+            libvirt-vm-domain-configuration-autostart?
+            libvirt-vm-configuration
             libvirt-vm-configuration?
-            libvirt-vm-configuration-name
-            libvirt-vm-configuration-memory
-            libvirt-vm-configuration-image-path
-            libvirt-vm-configuration-vcpu
-            libvirt-vm-configuration-bridge
-            libvirt-vm-configuration-mac-address
-            libvirt-vm-configuration-domain-type
-            libvirt-vm-configuration-disk-format
-            libvirt-vm-configuration-autostart?
+            libvirt-vm-configuration-vms
             libvirt-vm-service-type))
 
 
@@ -28,24 +31,30 @@
 ;;; Libvirt VM domain declarations.
 ;;;
 
+(define-record-type* <libvirt-vm-domain-configuration>
+  libvirt-vm-domain-configuration make-libvirt-vm-domain-configuration
+  libvirt-vm-domain-configuration?
+  (name         libvirt-vm-domain-configuration-name)
+  (memory       libvirt-vm-domain-configuration-memory
+                (default 1024))           ; MiB
+  (image-path   libvirt-vm-domain-configuration-image-path)
+  (vcpu         libvirt-vm-domain-configuration-vcpu
+                (default 1))
+  (bridge       libvirt-vm-domain-configuration-bridge)
+  (mac-address  libvirt-vm-domain-configuration-mac-address
+                (default #f))
+  (domain-type  libvirt-vm-domain-configuration-domain-type
+                (default 'kvm))           ; 'kvm | 'qemu | string
+  (disk-format  libvirt-vm-domain-configuration-disk-format
+                (default "qcow2"))
+  (autostart?   libvirt-vm-domain-configuration-autostart?
+                (default #f)))
+
 (define-record-type* <libvirt-vm-configuration>
   libvirt-vm-configuration make-libvirt-vm-configuration
   libvirt-vm-configuration?
-  (name         libvirt-vm-configuration-name)
-  (memory       libvirt-vm-configuration-memory
-                (default 1024))           ; MiB
-  (image-path   libvirt-vm-configuration-image-path)
-  (vcpu         libvirt-vm-configuration-vcpu
-                (default 1))
-  (bridge       libvirt-vm-configuration-bridge)
-  (mac-address  libvirt-vm-configuration-mac-address
-                (default #f))
-  (domain-type  libvirt-vm-configuration-domain-type
-                (default 'kvm))           ; 'kvm | 'qemu | string
-  (disk-format  libvirt-vm-configuration-disk-format
-                (default "qcow2"))
-  (autostart?   libvirt-vm-configuration-autostart?
-                (default #f)))
+  (vms          libvirt-vm-configuration-vms
+                (default '())))
 
 (define %mac-address-regexp
   (make-regexp "^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$"))
@@ -94,21 +103,23 @@
 
 (define (assert-unique-vm-names vms)
   (fold (lambda (vm names)
-          (let ((name (libvirt-vm-configuration-name vm)))
+          (let ((name (libvirt-vm-domain-configuration-name vm)))
             (if (member name names)
                 (error "duplicate libvirt VM name" name)
                 (cons name names))))
         '()
         vms))
 
-(define (validate-libvirt-vm vm)
-  (let* ((name (libvirt-vm-configuration-name vm))
-         (memory (libvirt-vm-configuration-memory vm))
-         (image-path (libvirt-vm-configuration-image-path vm))
-         (vcpu (libvirt-vm-configuration-vcpu vm))
-         (bridge (libvirt-vm-configuration-bridge vm))
-         (autostart? (libvirt-vm-configuration-autostart? vm))
-         (mac-address (or (libvirt-vm-configuration-mac-address vm)
+(define (validate-libvirt-vm-domain vm)
+  (unless (libvirt-vm-domain-configuration? vm)
+    (error "invalid libvirt VM domain configuration" vm))
+  (let* ((name (libvirt-vm-domain-configuration-name vm))
+         (memory (libvirt-vm-domain-configuration-memory vm))
+         (image-path (libvirt-vm-domain-configuration-image-path vm))
+         (vcpu (libvirt-vm-domain-configuration-vcpu vm))
+         (bridge (libvirt-vm-domain-configuration-bridge vm))
+         (autostart? (libvirt-vm-domain-configuration-autostart? vm))
+         (mac-address (or (libvirt-vm-domain-configuration-mac-address vm)
                           (deterministic-mac-address name))))
     (unless (and (string? name) (not (string-null? name)))
       (error "libvirt VM name must be a non-empty string" name))
@@ -130,17 +141,17 @@
     mac-address))
 
 (define (libvirt-vm->xml vm)
-  (let* ((name (xml-escape (libvirt-vm-configuration-name vm)))
-         (memory (number->string (libvirt-vm-configuration-memory vm)))
-         (image-path (xml-escape (libvirt-vm-configuration-image-path vm)))
-         (vcpu (number->string (libvirt-vm-configuration-vcpu vm)))
-         (bridge (xml-escape (libvirt-vm-configuration-bridge vm)))
-         (mac-address (xml-escape (validate-libvirt-vm vm)))
+  (let* ((name (xml-escape (libvirt-vm-domain-configuration-name vm)))
+         (memory (number->string (libvirt-vm-domain-configuration-memory vm)))
+         (image-path (xml-escape (libvirt-vm-domain-configuration-image-path vm)))
+         (vcpu (number->string (libvirt-vm-domain-configuration-vcpu vm)))
+         (bridge (xml-escape (libvirt-vm-domain-configuration-bridge vm)))
+         (mac-address (xml-escape (validate-libvirt-vm-domain vm)))
          (domain-type (xml-escape
                        (domain-type->string
-                        (libvirt-vm-configuration-domain-type vm))))
+                        (libvirt-vm-domain-configuration-domain-type vm))))
          (disk-format
-          (xml-escape (libvirt-vm-configuration-disk-format vm))))
+          (xml-escape (libvirt-vm-domain-configuration-disk-format vm))))
     (string-append
      "<domain type='" domain-type "'>\n"
      "  <name>" name "</name>\n"
@@ -185,11 +196,12 @@
      "  </devices>\n"
      "</domain>\n")))
 
-(define (libvirt-vm-etc-files vms)
+(define (libvirt-vm-etc-files config)
+  (let ((vms (libvirt-vm-configuration-vms config)))
   (assert-unique-vm-names vms)
   (append-map
    (lambda (vm)
-     (let* ((name (libvirt-vm-configuration-name vm))
+     (let* ((name (libvirt-vm-domain-configuration-name vm))
             (xml-file-name (string-append name ".xml"))
             (xml-source
              (plain-file xml-file-name
@@ -197,13 +209,13 @@
             (xml-entry
              `(,(string-append "libvirt/qemu/" xml-file-name)
                ,xml-source)))
-       (if (libvirt-vm-configuration-autostart? vm)
+       (if (libvirt-vm-domain-configuration-autostart? vm)
            (cons xml-entry
                  (list
                   `(,(string-append "libvirt/qemu/autostart/" xml-file-name)
                     ,xml-source)))
            (list xml-entry))))
-   vms))
+   vms)))
 
 (define libvirt-vm-service-type
   (service-type
@@ -212,9 +224,14 @@
     (list (service-extension etc-service-type
                              libvirt-vm-etc-files)))
    (compose concatenate)
-   (extend append)
-   (default-value '())
+   (extend (lambda (config additional-vms)
+             (libvirt-vm-configuration
+              (inherit config)
+              (vms (append (libvirt-vm-configuration-vms config)
+                           additional-vms)))))
+   (default-value (libvirt-vm-configuration))
    (description "Install declarative libvirt domain definitions in
 @file{/etc/libvirt/qemu}.  When @code{autostart?} is true, install the matching
 entry in @file{/etc/libvirt/qemu/autostart}.  Extend this service with
-additional @code{libvirt-vm-configuration} records.")))
+additional @code{libvirt-vm-domain-configuration} records provided as
+lists.")))
