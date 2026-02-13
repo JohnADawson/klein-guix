@@ -230,64 +230,45 @@
      "</domain>\n")))
 
 (define (libvirt-vm-etc-files config)
+  (define base-etc-files
+    `(("libvirt/secrets"
+       ,(computed-file
+         "libvirt-secrets"
+         #~(mkdir #$output)))
+      ("libvirt/nwfilter"
+       ,(file-append libvirt "/etc/libvirt/nwfilter"))))
   (let ((vms (libvirt-vm-configuration-vms config)))
     (assert-unique-vm-names vms)
-    (append-map
-     (lambda (vm)
-       (let* ((name (libvirt-vm-domain-configuration-name vm))
-              (xml-file-name (string-append name ".xml"))
-              (xml-source
-               (plain-file xml-file-name
-                           (libvirt-vm->xml vm)))
-              (xml-entry
-               `(,(string-append "libvirt/qemu/" xml-file-name)
-                 ,xml-source)))
-         (if (libvirt-vm-domain-configuration-autostart? vm)
-             (cons xml-entry
-                   (list
-                    `(,(string-append "libvirt/qemu/autostart/" xml-file-name)
-                      ,xml-source)))
-             (list xml-entry))))
-     vms)))
+    (append base-etc-files
+            (append-map
+             (lambda (vm)
+               (let* ((name (libvirt-vm-domain-configuration-name vm))
+                      (xml-file-name (string-append name ".xml"))
+                      (xml-source
+                       (plain-file xml-file-name
+                                   (libvirt-vm->xml vm)))
+                      (xml-entry
+                       `(,(string-append "libvirt/qemu/" xml-file-name)
+                         ,xml-source)))
+                 (if (libvirt-vm-domain-configuration-autostart? vm)
+                     (cons xml-entry
+                           (list
+                            `(,(string-append "libvirt/qemu/autostart/" xml-file-name)
+                              ,xml-source)))
+                     (list xml-entry))))
+             vms))))
 
-(define (libvirt-vm-activation _config)
+(define (libvirt-vm-activation config)
   (let ((vnc-socket-directories
          (delete-duplicates
           (map (lambda (vm)
                  (string-append "/run/libvirt/vnc/"
                                 (libvirt-vm-domain-configuration-vnc-socket-directory vm)))
-               (libvirt-vm-configuration-vms _config)))))
+               (libvirt-vm-configuration-vms config)))))
   #~(begin
-      (use-modules (guix build utils)
-                   (ice-9 ftw))
-
-      (define (ensure-directory path)
-        ;; If a previous generation left PATH as a symlink to the store,
-        ;; replace it with a mutable directory.
-        (when (false-if-exception (readlink path))
-          (delete-file path))
-        (mkdir-p path))
-
-      (define nwfilter-directory "/etc/libvirt/nwfilter")
-      (define nwfilter-defaults
-        (string-append #$libvirt "/etc/libvirt/nwfilter"))
-
-      (mkdir-p "/etc/libvirt")
-      (ensure-directory "/etc/libvirt/secrets")
-      (ensure-directory nwfilter-directory)
+      (use-modules (guix build utils))
       (mkdir-p "/run/libvirt/vnc")
-      (for-each mkdir-p '#$vnc-socket-directories)
-
-      ;; Seed missing default nwfilter definitions from the libvirt package.
-      (for-each
-       (lambda (file)
-         (let ((source (string-append nwfilter-defaults "/" file))
-               (target (string-append nwfilter-directory "/" file)))
-           (unless (file-exists? target)
-             (copy-file source target))))
-       (scandir nwfilter-defaults
-                (lambda (name)
-                  (not (member name '("." "..")))))))))
+      (for-each mkdir-p '#$vnc-socket-directories))))
 
 (define libvirt-vm-service-type
   (service-type
@@ -308,6 +289,6 @@
 @file{/etc/libvirt/qemu}.  When @code{autostart?} is true, install the matching
 entry in @file{/etc/libvirt/qemu/autostart}.  Extend this service with
 additional @code{libvirt-vm-domain-configuration} records provided as
-lists.  Ensure mutable @file{/etc/libvirt/secrets} and
-@file{/etc/libvirt/nwfilter} exist, and seed missing default nwfilters from
-libvirt.")))
+lists.  Also install declarative @file{/etc/libvirt/secrets} and
+@file{/etc/libvirt/nwfilter}.  Create runtime VNC socket directories in
+@file{/run/libvirt/vnc}.")))
