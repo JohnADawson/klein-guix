@@ -42,12 +42,12 @@
             ndppd-proxy-configuration-ttl
             ndppd-proxy-configuration-deadtime
             ndppd-proxy-configuration-rules
-            ndppd-service-configuration
-            ndppd-service-configuration?
-            ndppd-service-configuration-ndppd
-            ndppd-service-configuration-route-ttl
-            ndppd-service-configuration-address-ttl
-            ndppd-service-configuration-proxies
+            ndppd-configuration
+            ndppd-configuration?
+            ndppd-configuration-ndppd
+            ndppd-configuration-route-ttl
+            ndppd-configuration-address-ttl
+            ndppd-configuration-proxies
             ndppd-service-type))
 
 
@@ -89,16 +89,16 @@
   (rules        ndppd-proxy-configuration-rules
                 (default '())))
 
-(define-record-type* <ndppd-service-configuration>
-  ndppd-service-configuration make-ndppd-service-configuration
-  ndppd-service-configuration?
-  (ndppd       ndppd-service-configuration-ndppd
+(define-record-type* <ndppd-configuration>
+  ndppd-configuration make-ndppd-configuration
+  ndppd-configuration?
+  (ndppd       ndppd-configuration-ndppd
                (default ndppd))
-  (route-ttl   ndppd-service-configuration-route-ttl
+  (route-ttl   ndppd-configuration-route-ttl
                (default 30000))
-  (address-ttl ndppd-service-configuration-address-ttl
+  (address-ttl ndppd-configuration-address-ttl
                (default 30000))
-  (proxies     ndppd-service-configuration-proxies
+  (proxies     ndppd-configuration-proxies
                (default '())))
 
 (define (bool->yes/no value)
@@ -202,7 +202,7 @@ that interface contribute additional rules."
   (fold insert-proxy '() proxies))
 
 (define (ndppd-configuration-file config)
-  (match-record config <ndppd-service-configuration>
+  (match-record config <ndppd-configuration>
     (route-ttl address-ttl proxies)
     (plain-file "ndppd.conf"
                 (string-append
@@ -215,7 +215,7 @@ that interface contribute additional rules."
   `(("ndppd.conf" ,(ndppd-configuration-file config))))
 
 (define (ndppd-shepherd-service config)
-  (match-record config <ndppd-service-configuration>
+  (match-record config <ndppd-configuration>
     (ndppd)
     (list
      (shepherd-service
@@ -239,11 +239,11 @@ that interface contribute additional rules."
                              ndppd-shepherd-service)))
    (compose concatenate)
    (extend (lambda (config proxies)
-             (ndppd-service-configuration
+             (ndppd-configuration
               (inherit config)
               (proxies
                (merge-proxies
-                (append (ndppd-service-configuration-proxies config)
+                (append (ndppd-configuration-proxies config)
                         proxies))))))
-   (default-value (ndppd-service-configuration))
+   (default-value (ndppd-configuration))
    (description "Run ndppd, an IPv6 Neighbor Discovery Protocol proxy daemon.")))
