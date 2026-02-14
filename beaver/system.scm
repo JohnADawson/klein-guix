@@ -1023,7 +1023,14 @@ UPSTREAM-INTERFACE to that bridge."
                 (addresses
                  (list (network-address
                         (device bridge-name)
-                        (value "fe80::1/64"))))))))))
+                        (value "fe80::1/64"))))
+                ;; Route tenant /80 to its bridge so longest-prefix match
+                ;; wins over the uplink /64 connected route.
+                (routes
+                 (list (network-route
+                        (destination ipv6-range)
+                        (device bridge-name)
+                        (scope 'link))))))))))
 
 (define* (join-the-tilde-club os #:key
                               (users #f)
