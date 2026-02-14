@@ -46,6 +46,8 @@
             ndppd-configuration?
             ndppd-configuration-ndppd
             ndppd-configuration-requirement
+            ndppd-configuration-verbosity
+            ndppd-configuration-log-file
             ndppd-configuration-route-ttl
             ndppd-configuration-address-ttl
             ndppd-configuration-proxies
@@ -97,6 +99,10 @@
                (default ndppd))
   (requirement ndppd-configuration-requirement
                (default '(user-processes networking)))
+  (verbosity   ndppd-configuration-verbosity
+               (default 0))
+  (log-file    ndppd-configuration-log-file
+               (default #f))
   (route-ttl   ndppd-configuration-route-ttl
                (default 30000))
   (address-ttl ndppd-configuration-address-ttl
@@ -219,18 +225,33 @@ that interface contribute additional rules."
 
 (define (ndppd-shepherd-service config)
   (match-record config <ndppd-configuration>
-    (ndppd requirement)
-    (list
-     (shepherd-service
-      (documentation "Run the ndppd NDP proxy daemon.")
-      (provision '(ndppd))
-      (requirement requirement)
-      (start #~(make-forkexec-constructor
+    (ndppd requirement verbosity log-file)
+    (unless (and (integer? verbosity) (>= verbosity 0))
+      (error "ndppd verbosity must be a non-negative integer" verbosity))
+    (unless (or (not log-file) (string? log-file))
+      (error "ndppd log-file must be #f or a string" log-file))
+    (let ((verbosity-flags (make-list verbosity "-v")))
+      (list
+       (shepherd-service
+        (documentation "Run the ndppd NDP proxy daemon.")
+        (provision '(ndppd))
+        (requirement requirement)
+        (start
+         (if log-file
+             #~(make-forkexec-constructor
                 (list (string-append #$ndppd "/sbin/ndppd")
                       "-c" "/etc/ndppd.conf"
-                      "-p" "/var/run/ndppd.pid")
-                #:pid-file "/var/run/ndppd.pid"))
-      (stop #~(make-kill-destructor))))))
+                      "-p" "/var/run/ndppd.pid"
+                      #$@verbosity-flags)
+                #:pid-file "/var/run/ndppd.pid"
+                #:log-file #$log-file)
+             #~(make-forkexec-constructor
+                (list (string-append #$ndppd "/sbin/ndppd")
+                      "-c" "/etc/ndppd.conf"
+                      "-p" "/var/run/ndppd.pid"
+                      #$@verbosity-flags)
+                #:pid-file "/var/run/ndppd.pid")))
+        (stop #~(make-kill-destructor)))))))
 
 (define ndppd-service-type
   (service-type
