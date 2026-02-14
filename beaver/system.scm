@@ -1006,6 +1006,12 @@ UPSTREAM-INTERFACE to that bridge."
     (-> os*
         (extend-service ndppd (list proxy))
         (modify-service
+         ndppd
+         config => (requirement
+                    (delete-duplicates
+                     (append (ndppd-configuration-requirement config)
+                             (list bridge-provision)))))
+        (modify-service
          sysctl
          config => (settings (append
                               (sysctl-configuration-settings config)

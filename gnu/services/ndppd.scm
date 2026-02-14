@@ -45,6 +45,7 @@
             ndppd-configuration
             ndppd-configuration?
             ndppd-configuration-ndppd
+            ndppd-configuration-requirement
             ndppd-configuration-route-ttl
             ndppd-configuration-address-ttl
             ndppd-configuration-proxies
@@ -94,6 +95,8 @@
   ndppd-configuration?
   (ndppd       ndppd-configuration-ndppd
                (default ndppd))
+  (requirement ndppd-configuration-requirement
+               (default '(user-processes networking)))
   (route-ttl   ndppd-configuration-route-ttl
                (default 30000))
   (address-ttl ndppd-configuration-address-ttl
@@ -216,12 +219,12 @@ that interface contribute additional rules."
 
 (define (ndppd-shepherd-service config)
   (match-record config <ndppd-configuration>
-    (ndppd)
+    (ndppd requirement)
     (list
      (shepherd-service
       (documentation "Run the ndppd NDP proxy daemon.")
       (provision '(ndppd))
-      (requirement '(user-processes networking))
+      (requirement requirement)
       (start #~(make-forkexec-constructor
                 (list (string-append #$ndppd "/sbin/ndppd")
                       "-c" "/etc/ndppd.conf"
