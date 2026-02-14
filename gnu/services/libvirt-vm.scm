@@ -266,9 +266,17 @@
                                 (libvirt-vm-domain-configuration-vnc-socket-directory vm)))
                (libvirt-vm-configuration-vms config)))))
   #~(begin
-      (use-modules (guix build utils))
-      (mkdir-p "/run/libvirt/vnc")
-      (for-each mkdir-p '#$vnc-socket-directories))))
+      (use-modules (guix build utils)
+                   (ice-9 posix))
+      (define nobody-uid (vector-ref (getpw "nobody") 2))
+      (define kvm-gid (vector-ref (getgr "kvm") 2))
+
+      (define (mkdir+chown directory)
+        (mkdir-p directory)
+        (chown directory nobody-uid kvm-gid))
+
+      (mkdir+chown "/run/libvirt/vnc")
+      (for-each mkdir+chown '#$vnc-socket-directories))))
 
 (define libvirt-vm-service-type
   (service-type
