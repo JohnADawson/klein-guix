@@ -1030,6 +1030,7 @@ UPSTREAM-INTERFACE to that bridge."
                  (list (network-route
                         (destination ipv6-range)
                         (device bridge-name)
+                        (ipv6? #t)
                         (scope 'link))))))))))
 
 (define* (join-the-tilde-club os #:key
