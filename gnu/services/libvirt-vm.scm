@@ -3,6 +3,7 @@
 
 (define-module (gnu services libvirt-vm)
   #:use-module (gnu services)
+  #:use-module (gnu packages base)
   #:use-module (gnu packages virtualization)
   #:use-module (guix gexp)
   #:use-module (guix records)
@@ -266,14 +267,12 @@
                                 (libvirt-vm-domain-configuration-vnc-socket-directory vm)))
                (libvirt-vm-configuration-vms config)))))
   #~(begin
-      (use-modules (guix build utils)
-                   (ice-9 posix))
-      (define nobody-uid (vector-ref (getpw "nobody") 2))
-      (define kvm-gid (vector-ref (getgr "kvm") 2))
+      (use-modules (guix build utils))
+      (define chown-command (string-append #$coreutils "/bin/chown"))
 
       (define (mkdir+chown directory)
         (mkdir-p directory)
-        (chown directory nobody-uid kvm-gid))
+        (invoke chown-command "nobody:kvm" directory))
 
       (mkdir+chown "/run/libvirt/vnc")
       (for-each mkdir+chown '#$vnc-socket-directories))))
