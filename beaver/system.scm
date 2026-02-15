@@ -983,6 +983,22 @@ mount.9p wrapper is installed, which implies it is setuid root."
   "Return a copy of OS that creates a bridge named \"vbr-NAME\" with host-side
 address fe80::1/64 and adds an ndppd rule proxying IPV6-RANGE from
 UPSTREAM-INTERFACE to that bridge."
+  (define (u8->hex byte)
+    (format #f "~2,'0x" byte))
+
+  (define (name->stable-local-mac seed)
+    "Return a deterministic locally-administered unicast MAC derived from SEED."
+    (let* ((digest (sha256 (string->utf8 seed)))
+           ;; force local-administered (bit 1) + unicast (bit 0)
+           (b0 (logior #x02 (logand #xfc (bytevector-u8-ref digest 0))))
+           (b1 (bytevector-u8-ref digest 1))
+           (b2 (bytevector-u8-ref digest 2))
+           (b3 (bytevector-u8-ref digest 3))
+           (b4 (bytevector-u8-ref digest 4))
+           (b5 (bytevector-u8-ref digest 5)))
+      (string-append (u8->hex b0) ":" (u8->hex b1) ":" (u8->hex b2)
+                     ":" (u8->hex b3) ":" (u8->hex b4) ":" (u8->hex b5))))
+
   (let* ((bridge-name (string-append "vbr-" name))
          (bridge-provision
           (string->symbol (string-append "vbridge-" name)))
@@ -1025,7 +1041,15 @@ UPSTREAM-INTERFACE to that bridge."
                  (list (network-link
                         (name bridge-name)
                         (type 'bridge)
-                        (arguments '()))))
+                        (arguments '()))
+                       ;; The network-link 'mac-address field only accepts
+                       ;; literals at macro expansion time.  Apply the
+                       ;; deterministic MAC through link-set arguments instead.
+                       (network-link
+                        (name bridge-name)
+                        ;; Seed from the concrete bridge interface name so the
+                        ;; MAC is stable per link and independent of port churn.
+                        (arguments `((address . ,(name->stable-local-mac bridge-name)))))))
                 (addresses
                  (list (network-address
                         (device bridge-name)
