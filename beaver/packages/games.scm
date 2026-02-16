@@ -575,3 +575,113 @@ and companion word list text file.  The dedicated state directory keeps this
 game's System 7 preferences and save data separate from other Basilisk II
 setups.")
     (license license:gpl2+)))
+
+(define-public basilisk-lemmings-image
+  (package
+    (name "basilisk-lemmings-image")
+    (version "1.0")
+    (source
+     (origin
+       (method url-fetch)
+       (uri "https://archive.org/download/mac_lemmings_1/mac_lemmings.img")
+       (sha256
+        (base32 "1zcjikb4gbi1km307gnil3ixr5qch6ps4926gmblgn2wsgdvvran"))))
+    (build-system copy-build-system)
+    (arguments
+     (list #:install-plan
+           #~'(("mac_lemmings.img" "share/basilisk/mac_lemmings.img"))))
+    (home-page "https://archive.org/details/mac_lemmings_1")
+    (synopsis "Disk image containing Lemmings for classic Macintosh")
+    (description
+     "This package provides a Macintosh Lemmings disk image in the store for
+use with Basilisk II.")
+    (license #f)))
+
+(define-public basilisk-system7-lemmings
+  (package
+    (name "basilisk-system7-lemmings")
+    (version (string-append (package-version basilisk-system7-image) ".0"))
+    (source #f)
+    (build-system trivial-build-system)
+    (arguments
+     (list
+      #:builder
+      #~(begin
+          (let* ((out (assoc-ref %outputs "out"))
+                 (bin (string-append out "/bin"))
+                 (script (string-append bin "/basilisk-system7-lemmings"))
+                 (bash #$(file-append bash-minimal "/bin/bash"))
+                 (mkdir #$(file-append coreutils "/bin/mkdir"))
+                 (cp #$(file-append coreutils "/bin/cp"))
+                 (rm #$(file-append coreutils "/bin/rm"))
+                 (chmod-bin #$(file-append coreutils "/bin/chmod"))
+                 (mktemp #$(file-append coreutils "/bin/mktemp"))
+                 (basilisk #$(file-append basilisk-emulator "/bin/BasiliskII"))
+                 (system-base-image #$(file-append basilisk-system7-image
+                                                   "/share/basilisk/System7_5_3.img"))
+                 (game-image #$(file-append basilisk-lemmings-image
+                                            "/share/basilisk/mac_lemmings.img"))
+                 (extfs-dir #$(file-append basilisk-lemmings-image
+                                           "/share/basilisk"))
+                 (default-rom #$(file-append basilisk-rom-quadra-centris-610-650-800
+                                              "/share/basilisk/roms/Quadra-Centris-610-650-800.ROM")))
+            (system* mkdir "-p" bin)
+            (call-with-output-file script
+              (lambda (port)
+                (format port "#!~a~%set -eu~%~%" bash)
+                (format port "BASILISK='~a'~%" basilisk)
+                (format port "SYSTEM_BASE_IMAGE='~a'~%" system-base-image)
+                (format port "GAME_IMAGE='~a'~%" game-image)
+                (format port "EXTFS_DIR='~a'~%" extfs-dir)
+                (format port "DEFAULT_ROM='~a'~%" default-rom)
+                (format port "MKDIR='~a'~%" mkdir)
+                (format port "CP='~a'~%" cp)
+                (format port "RM='~a'~%" rm)
+                (format port "CHMOD='~a'~%" chmod-bin)
+                (format port "MKTEMP='~a'~%~%" mktemp)
+                (display "rom_path=\"${BASILISKII_ROM:-$DEFAULT_ROM}\"\n" port)
+                (display "if [ ! -f \"$rom_path\" ]; then\n" port)
+                (display "  echo \"ROM file does not exist: $rom_path\" >&2\n" port)
+                (display "  exit 2\n" port)
+                (display "fi\n\n" port)
+                (display "state_dir=\"${XDG_STATE_HOME:-$HOME/.local/state}/basilisk-system7-lemmings\"\n" port)
+                (display "\"$MKDIR\" -p \"$state_dir\"\n" port)
+                (display "rw_system_image=\"$state_dir/System7_5_3-lemmings-rw.img\"\n\n" port)
+                (display "if [ \"${BASILISK_SYSTEM7_LEMMINGS_RESET:-0}\" = \"1\" ]; then\n" port)
+                (display "  \"$RM\" -f \"$rw_system_image\"\n" port)
+                (display "fi\n\n" port)
+                (display "if [ ! -f \"$rw_system_image\" ]; then\n" port)
+                (display "  if ! \"$CP\" --reflink=auto \"$SYSTEM_BASE_IMAGE\" \"$rw_system_image\" 2>/dev/null; then\n" port)
+                (display "    \"$CP\" \"$SYSTEM_BASE_IMAGE\" \"$rw_system_image\"\n" port)
+                (display "  fi\n" port)
+                (display "fi\n\n" port)
+                (display "\"$CHMOD\" u+w \"$rw_system_image\"\n\n" port)
+                (display "run_dir=\"$($MKTEMP -d \"${XDG_RUNTIME_DIR:-/tmp}/basilisk-system7-lemmings.XXXXXX\")\"\n" port)
+                (display "prefs_file=\"$run_dir/prefs\"\n" port)
+                (display "trap '\"$RM\" -f \"$prefs_file\"; \"$RM\" -rf \"$run_dir\"' EXIT INT TERM\n\n" port)
+                (display ": >\"$prefs_file\"\n\n" port)
+                (display "exec \"$BASILISK\" \\\n" port)
+                (display "  --config \"$prefs_file\" \\\n" port)
+                (display "  --rom \"$rom_path\" \\\n" port)
+                (display "  --disk \"$rw_system_image\" \\\n" port)
+                (display "  --disk \"$GAME_IMAGE\" \\\n" port)
+                (display "  --extfs \"$EXTFS_DIR\" \\\n" port)
+                (display "  --screen \"${BASILISKII_SCREEN:-win/1024/768}\" \\\n" port)
+                (display "  --ramsize \"${BASILISKII_RAMSIZE:-8388608}\" \\\n" port)
+                (display "  --frameskip \"${BASILISKII_FRAMESKIP:-0}\" \\\n" port)
+                (display "  --jit false \\\n" port)
+                (display "  --nosound \"${BASILISKII_NOSOUND:-false}\" \\\n" port)
+                (display "  \"$@\"\n" port)))
+            (chmod script #o555)
+            #t))))
+    (home-page "https://github.com/kanjitalk755/macemu")
+    (synopsis "Run Basilisk II System 7.5.3 with Lemmings media")
+    (description
+     "This package installs the @command{basilisk-system7-lemmings} command.
+It boots Basilisk II with a bundled Quadra/Centris ROM, a writable System
+7.5.3 overlay image in @file{$XDG_STATE_HOME}, and the immutable Lemmings disk
+image from the store mounted via @code{--disk}.  The extfs mount is set to the
+package's store directory containing the Lemmings image.  The dedicated state
+directory keeps this game's System 7 preferences and save data separate from
+other Basilisk II setups.")
+    (license license:gpl2+)))
