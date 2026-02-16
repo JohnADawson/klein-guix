@@ -4,7 +4,13 @@
   #:use-module (guix git-download)
   #:use-module (guix gexp)
   #:use-module ((guix licenses) #:prefix license:)
+  #:use-module (guix build-system gnu)
+  #:use-module (guix build-system copy)
+  #:use-module (guix build-system trivial)
   #:use-module (guix build-system cmake)
+  #:use-module (gnu packages autotools)
+  #:use-module (gnu packages bash)
+  #:use-module (gnu packages base)
   #:use-module (gnu packages audio)
   #:use-module (gnu packages gl)
   #:use-module (gnu packages fontutils)
@@ -210,3 +216,194 @@ players assume the roles of a starship crew, working together to operate the
 ship and complete objectives.  It supports multi-station play and scripting
 of missions and scenarios.")
       (license license:gpl2+))))
+
+(define-public basiliskII
+  (let ((commit "e596e21583e488d8997f71e3b8509eb51792977e")
+        (revision "0"))
+    (package
+      (name "basiliskII")
+      (version (git-version "1.0" revision commit))
+      (source
+       (origin
+         (method git-fetch)
+         (uri (git-reference
+               (url "https://github.com/kanjitalk755/macemu")
+               (commit commit)))
+         (file-name (git-file-name name version))
+         (sha256
+          (base32 "1ixbcafgd1j138067ag4f9l49l72gxkk3gf18mk2y18w6lhpq580"))))
+      (build-system gnu-build-system)
+      (arguments
+       (list
+        #:tests? #f
+        #:configure-flags
+        #~(list "--with-gtk=no"
+                "--with-esd=no"
+                "--without-libvhd"
+                "--without-vdeplug"
+                "--disable-jit-compiler")
+        #:phases
+        #~(modify-phases %standard-phases
+            (add-after 'unpack 'enter-unix-build-dir
+              (lambda _
+                (chdir "BasiliskII/src/Unix")))
+            (add-after 'enter-unix-build-dir 'patch-autogen
+              (lambda _
+                (substitute* "autogen.sh"
+                  (("./configure \"\\$@\"")
+                   "sh ./configure \"$@\""))))
+            (add-after 'patch-autogen 'patch-scsi-header
+              (lambda _
+                ;; linux/../scsi/sg.h does not exist in Guix sysroots.
+                (substitute* "Linux/scsi_linux.cpp"
+                  (("<linux/\\.\\./scsi/sg\\.h>")
+                   "<scsi/sg.h>"))))
+            (delete 'bootstrap)
+            (replace 'configure
+              (lambda* (#:key outputs configure-flags #:allow-other-keys)
+                (let ((out (assoc-ref outputs "out")))
+                  (setenv "CONFIG_SHELL" (which "sh"))
+                  (setenv "SHELL" (which "sh"))
+                  (apply invoke "sh" "./autogen.sh"
+                         (append (list (string-append "--prefix=" out))
+                                 configure-flags))))))))
+      (native-inputs
+       (list autoconf automake pkg-config))
+      (inputs (list sdl2))
+      (home-page "https://github.com/kanjitalk755/macemu")
+      (synopsis "Open-source 68k Macintosh emulator")
+      (description
+       "Basilisk II is an open-source 68k Macintosh emulator that can run
+classic Mac OS releases on modern systems.  It requires a compatible ROM image
+provided by the user.")
+      (license license:gpl2+))))
+
+(define-public basiliskII-system7-image
+  (package
+    (name "basiliskII-system7-image")
+    (version "7.5.3")
+    (source
+     (origin
+       (method url-fetch)
+       (uri "https://archive.org/download/AppleMacintoshSystem753/System7_5_3.img")
+       (sha256
+        (base32 "11zc6ci95m0c66ywic9699h7g7sqmq00bd60fqs4qihdb5p9fw3s"))))
+    (build-system copy-build-system)
+    (arguments
+     (list #:install-plan
+           #~'(("System7_5_3.img" "share/basiliskII/System7_5_3.img"))))
+    (home-page "https://archive.org/details/AppleMacintoshSystem753")
+    (synopsis "Disk image for Macintosh System 7.5.3")
+    (description
+     "This package provides the System 7.5.3 Macintosh disk image in the
+store, for use with Basilisk II.")
+    (license #f)))
+
+(define-public basiliskII-rom-quadra-centris-610-650-800
+  (package
+    (name "basiliskII-rom-quadra-centris-610-650-800")
+    (version "1993-02")
+    (source
+     (origin
+       (method url-fetch)
+       (uri "https://archive.org/download/macroms/Mac_ROMs.zip/Mac_ROMs%2F68k%2F1M%2F1993-02%20-%20F1ACAD13%20-%20Quadra%2C%20Centris%20610%2C650%2C800.ROM")
+       (file-name "Quadra-Centris-610-650-800.ROM")
+       (sha256
+        (base32 "1jh9dgnm332vny9yj3bqb9jsgqh9kqcfq8w00z7mdrllnlzpbb85"))))
+    (build-system copy-build-system)
+    (arguments
+     (list #:install-plan
+           #~'(("Quadra-Centris-610-650-800.ROM"
+                "share/basiliskII/roms/Quadra-Centris-610-650-800.ROM"))))
+    (home-page "https://archive.org/details/macroms")
+    (synopsis "Quadra/Centris ROM for 68k Macintosh emulators")
+    (description
+     "This package provides a 1 MiB Quadra/Centris Macintosh ROM image for
+use with Basilisk II.")
+    (license #f)))
+
+(define-public basiliskII-system7
+  (package
+    (name "basiliskII-system7")
+    (version (package-version basiliskII-system7-image))
+    (source #f)
+    (build-system trivial-build-system)
+    (arguments
+     (list
+      #:builder
+      #~(begin
+          (let* ((out (assoc-ref %outputs "out"))
+                 (bin (string-append out "/bin"))
+                 (script (string-append bin "/basiliskII-system7"))
+                 (bash #$(file-append bash-minimal "/bin/bash"))
+                 (mkdir #$(file-append coreutils "/bin/mkdir"))
+                 (cp #$(file-append coreutils "/bin/cp"))
+                 (rm #$(file-append coreutils "/bin/rm"))
+                 (chmod-bin #$(file-append coreutils "/bin/chmod"))
+                 (mktemp #$(file-append coreutils "/bin/mktemp"))
+                 (basilisk #$(file-append basiliskII "/bin/BasiliskII"))
+                 (base-image #$(file-append basiliskII-system7-image
+                                            "/share/basiliskII/System7_5_3.img"))
+                 (default-rom #$(file-append basiliskII-rom-quadra-centris-610-650-800
+                                              "/share/basiliskII/roms/Quadra-Centris-610-650-800.ROM")))
+            (system* mkdir "-p" bin)
+            (call-with-output-file script
+              (lambda (port)
+                (format port "#!~a~%set -eu~%~%" bash)
+                (format port "BASILISK='~a'~%" basilisk)
+                (format port "BASE_IMAGE='~a'~%" base-image)
+                (format port "DEFAULT_ROM='~a'~%" default-rom)
+                (format port "MKDIR='~a'~%" mkdir)
+                (format port "CP='~a'~%" cp)
+                (format port "RM='~a'~%" rm)
+                (format port "CHMOD='~a'~%" chmod-bin)
+                (format port "MKTEMP='~a'~%~%" mktemp)
+                (display "if [ $# -gt 0 ]; then\n" port)
+                (display "  rom_path=\"$1\"\n" port)
+                (display "  shift\n" port)
+                (display "elif [ -n \"${BASILISKII_ROM:-}\" ]; then\n" port)
+                (display "  rom_path=\"$BASILISKII_ROM\"\n" port)
+                (display "else\n" port)
+                (display "  rom_path=\"$DEFAULT_ROM\"\n" port)
+                (display "fi\n\n" port)
+                (display "if [ ! -f \"$rom_path\" ]; then\n" port)
+                (display "  echo \"ROM file does not exist: $rom_path\" >&2\n" port)
+                (display "  exit 2\n" port)
+                (display "fi\n\n" port)
+                (display "state_dir=\"${XDG_STATE_HOME:-$HOME/.local/state}/basiliskII-system7\"\n" port)
+                (display "\"$MKDIR\" -p \"$state_dir\"\n" port)
+                (display "rw_image=\"$state_dir/System7_5_3-rw.img\"\n\n" port)
+                (display "if [ \"${BASILISKII_SYSTEM7_RESET:-0}\" = \"1\" ]; then\n" port)
+                (display "  \"$RM\" -f \"$rw_image\"\n" port)
+                (display "fi\n\n" port)
+                (display "if [ ! -f \"$rw_image\" ]; then\n" port)
+                (display "  if ! \"$CP\" --reflink=auto \"$BASE_IMAGE\" \"$rw_image\" 2>/dev/null; then\n" port)
+                (display "    \"$CP\" \"$BASE_IMAGE\" \"$rw_image\"\n" port)
+                (display "  fi\n" port)
+                (display "fi\n\n" port)
+                (display "\"$CHMOD\" u+w \"$rw_image\"\n\n" port)
+                (display "run_dir=\"$($MKTEMP -d \"${XDG_RUNTIME_DIR:-/tmp}/basiliskII-system7.XXXXXX\")\"\n" port)
+                (display "prefs_file=\"$run_dir/prefs\"\n" port)
+                (display "trap '\"$RM\" -f \"$prefs_file\"; \"$RM\" -rf \"$run_dir\"' EXIT INT TERM\n\n" port)
+                (display "cat >\"$prefs_file\" <<EOF\n" port)
+                (display "rom $rom_path\n" port)
+                (display "disk $rw_image\n" port)
+                (display "extfs ${BASILISKII_EXTFS:-$HOME}\n" port)
+                (display "screen ${BASILISKII_SCREEN:-win/1024/768}\n" port)
+                (display "ramsize ${BASILISKII_RAMSIZE:-8388608}\n" port)
+                (display "frameskip 0\n" port)
+                (display "jit false\n" port)
+                (display "nosound false\n" port)
+                (display "EOF\n\n" port)
+                (display "exec \"$BASILISK\" --config \"$prefs_file\" \"$@\"\n" port)))
+            (chmod script #o555)
+            #t))))
+    (home-page "https://github.com/kanjitalk755/macemu")
+    (synopsis "Run Basilisk II with a prepackaged Macintosh System 7.5.3 image")
+    (description
+     "This package installs the @command{basiliskII-system7} command, which
+launches Basilisk II using a writable user-state image layered from a base
+System 7.5.3 disk image kept immutable in the store.  It uses a bundled
+Quadra/Centris ROM from the store by default.  The ROM can be overridden
+through BASILISKII_ROM or as the first command argument.")
+    (license license:gpl2+)))
