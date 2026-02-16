@@ -217,11 +217,11 @@ ship and complete objectives.  It supports multi-station play and scripting
 of missions and scenarios.")
       (license license:gpl2+))))
 
-(define-public basiliskII
+(define-public basilisk-emulator
   (let ((commit "e596e21583e488d8997f71e3b8509eb51792977e")
         (revision "0"))
     (package
-      (name "basiliskII")
+      (name "basilisk-emulator")
       (version (git-version "1.0" revision commit))
       (source
        (origin
@@ -278,9 +278,9 @@ classic Mac OS releases on modern systems.  It requires a compatible ROM image
 provided by the user.")
       (license license:gpl2+))))
 
-(define-public basiliskII-system7-image
+(define-public basilisk-system7-image
   (package
-    (name "basiliskII-system7-image")
+    (name "basilisk-system7-image")
     (version "7.5.3")
     (source
      (origin
@@ -291,7 +291,7 @@ provided by the user.")
     (build-system copy-build-system)
     (arguments
      (list #:install-plan
-           #~'(("System7_5_3.img" "share/basiliskII/System7_5_3.img"))))
+           #~'(("System7_5_3.img" "share/basilisk/System7_5_3.img"))))
     (home-page "https://archive.org/details/AppleMacintoshSystem753")
     (synopsis "Disk image for Macintosh System 7.5.3")
     (description
@@ -299,9 +299,9 @@ provided by the user.")
 store, for use with Basilisk II.")
     (license #f)))
 
-(define-public basiliskII-rom-quadra-centris-610-650-800
+(define-public basilisk-rom-quadra-centris-610-650-800
   (package
-    (name "basiliskII-rom-quadra-centris-610-650-800")
+    (name "basilisk-rom-quadra-centris-610-650-800")
     (version "1993-02")
     (source
      (origin
@@ -314,7 +314,7 @@ store, for use with Basilisk II.")
     (arguments
      (list #:install-plan
            #~'(("Quadra-Centris-610-650-800.ROM"
-                "share/basiliskII/roms/Quadra-Centris-610-650-800.ROM"))))
+                "share/basilisk/roms/Quadra-Centris-610-650-800.ROM"))))
     (home-page "https://archive.org/details/macroms")
     (synopsis "Quadra/Centris ROM for 68k Macintosh emulators")
     (description
@@ -322,10 +322,10 @@ store, for use with Basilisk II.")
 use with Basilisk II.")
     (license #f)))
 
-(define-public basiliskII-system7
+(define-public basilisk-system7
   (package
-    (name "basiliskII-system7")
-    (version (package-version basiliskII-system7-image))
+    (name "basilisk-system7")
+    (version (package-version basilisk-system7-image))
     (source #f)
     (build-system trivial-build-system)
     (arguments
@@ -334,18 +334,18 @@ use with Basilisk II.")
       #~(begin
           (let* ((out (assoc-ref %outputs "out"))
                  (bin (string-append out "/bin"))
-                 (script (string-append bin "/basiliskII-system7"))
+                 (script (string-append bin "/basilisk-system7"))
                  (bash #$(file-append bash-minimal "/bin/bash"))
                  (mkdir #$(file-append coreutils "/bin/mkdir"))
                  (cp #$(file-append coreutils "/bin/cp"))
                  (rm #$(file-append coreutils "/bin/rm"))
                  (chmod-bin #$(file-append coreutils "/bin/chmod"))
                  (mktemp #$(file-append coreutils "/bin/mktemp"))
-                 (basilisk #$(file-append basiliskII "/bin/BasiliskII"))
-                 (base-image #$(file-append basiliskII-system7-image
-                                            "/share/basiliskII/System7_5_3.img"))
-                 (default-rom #$(file-append basiliskII-rom-quadra-centris-610-650-800
-                                              "/share/basiliskII/roms/Quadra-Centris-610-650-800.ROM")))
+                 (basilisk #$(file-append basilisk-emulator "/bin/BasiliskII"))
+                 (base-image #$(file-append basilisk-system7-image
+                                            "/share/basilisk/System7_5_3.img"))
+                 (default-rom #$(file-append basilisk-rom-quadra-centris-610-650-800
+                                              "/share/basilisk/roms/Quadra-Centris-610-650-800.ROM")))
             (system* mkdir "-p" bin)
             (call-with-output-file script
               (lambda (port)
@@ -370,7 +370,7 @@ use with Basilisk II.")
                 (display "  echo \"ROM file does not exist: $rom_path\" >&2\n" port)
                 (display "  exit 2\n" port)
                 (display "fi\n\n" port)
-                (display "state_dir=\"${XDG_STATE_HOME:-$HOME/.local/state}/basiliskII-system7\"\n" port)
+                (display "state_dir=\"${XDG_STATE_HOME:-$HOME/.local/state}/basilisk-system7\"\n" port)
                 (display "\"$MKDIR\" -p \"$state_dir\"\n" port)
                 (display "rw_image=\"$state_dir/System7_5_3-rw.img\"\n\n" port)
                 (display "if [ \"${BASILISKII_SYSTEM7_RESET:-0}\" = \"1\" ]; then\n" port)
@@ -382,7 +382,7 @@ use with Basilisk II.")
                 (display "  fi\n" port)
                 (display "fi\n\n" port)
                 (display "\"$CHMOD\" u+w \"$rw_image\"\n\n" port)
-                (display "run_dir=\"$($MKTEMP -d \"${XDG_RUNTIME_DIR:-/tmp}/basiliskII-system7.XXXXXX\")\"\n" port)
+                (display "run_dir=\"$($MKTEMP -d \"${XDG_RUNTIME_DIR:-/tmp}/basilisk-system7.XXXXXX\")\"\n" port)
                 (display "prefs_file=\"$run_dir/prefs\"\n" port)
                 (display "trap '\"$RM\" -f \"$prefs_file\"; \"$RM\" -rf \"$run_dir\"' EXIT INT TERM\n\n" port)
                 (display "cat >\"$prefs_file\" <<EOF\n" port)
@@ -401,9 +401,177 @@ use with Basilisk II.")
     (home-page "https://github.com/kanjitalk755/macemu")
     (synopsis "Run Basilisk II with a prepackaged Macintosh System 7.5.3 image")
     (description
-     "This package installs the @command{basiliskII-system7} command, which
+     "This package installs the @command{basilisk-system7} command, which
 launches Basilisk II using a writable user-state image layered from a base
 System 7.5.3 disk image kept immutable in the store.  It uses a bundled
 Quadra/Centris ROM from the store by default.  The ROM can be overridden
 through BASILISKII_ROM or as the first command argument.")
+    (license license:gpl2+)))
+
+(define-public basilisk-prince-of-persia-image
+  (package
+    (name "basilisk-prince-of-persia-image")
+    (version "1.0")
+    (source
+     (origin
+       (method url-fetch)
+       (uri "https://archive.org/download/PrinceOfPersia_img/PrinceOfPersia.img")
+       (sha256
+        (base32 "1sdwslzlq6sgh9k39jj06m7hjjnkzabqkks15dr1gs015x1h0dm5"))))
+    (build-system copy-build-system)
+    (arguments
+     (list
+      #:install-plan
+      #~'(("PrinceOfPersia.img" "share/basilisk/PrinceOfPersia.img"))
+      #:phases
+      #~(modify-phases %standard-phases
+          (add-after 'install 'install-manual-word-list
+            (lambda* (#:key outputs #:allow-other-keys)
+              (let* ((word-list
+                      (string-append (assoc-ref outputs "out")
+                                     "/share/basilisk/PrinceOfPersia-word-list.txt"))
+                     (lines
+                      '("1, 1, 4 - T - TIME"
+                        " 1, 2, 5 - V - Vizier"
+                        " 1, 5, 7 - J - Jaffar"
+                        " 1, 7, 5 - S - Sultan's"
+                        " 2, 1, 1 - G - Getting"
+                        " 2, 2, 2 - U - using"
+                        " 2, 3, 3 - A - are"
+                        " 2, 4, 2 - Y - your"
+                        " 3, 1, 2 - B - button"
+                        " 3, 1, 4 - A - access"
+                        " 3, 4, 3 - P - Persia"
+                        " 3, 5, 7 - I - installed"
+                        " 4, 1, 2 - T - the"
+                        " 4, 2, 2 - C - configuration"
+                        " 4, 3, 1 - H - highlight"
+                        " 4, 4, 2 - S - Select"
+                        " 5, 1, 1 - M - Menu"
+                        " 5, 3, 3 - B - Bar"
+                        " 5, 5, 2 - S - start"
+                        " 5, 6, 4 - P - play"
+                        " 7, 1, 2 - Y - Your"
+                        " 7, 2, 1 - M - Macintosh"
+                        " 7, 3, 6 - P - progress"
+                        " 7, 7, 3 - H - have"
+                        "12, 1, 2 - F - Fighting"
+                        "12, 2, 3 - C - come"
+                        "12, 3, 5 - D - draw"
+                        "12, 4, 4 - T - the"
+                        "13, 2, 4 - M - maximum"
+                        "13, 2, 6 - F - from"
+                        "13, 6, 6 - K - key"
+                        "13, 7, 1 - E - Every"
+                        "14, 2, 2 - R - row"
+                        "14, 3, 1 - C - current"
+                        "14, 4, 5 - D - disappears"
+                        "14, 5, 4 - G - game"
+                        "16, 1, 2 - T - the"
+                        "16, 2, 1 - J - Jordan"
+                        "16, 3, 1 - K - Karateka"
+                        "16, 4, 2 - N - new")))
+                (call-with-output-file word-list
+                  (lambda (port)
+                    ;; Classic Mac text editors expect CR line endings.
+                    (for-each (lambda (line)
+                                (display line port)
+                                (display "\r" port))
+                              lines)))
+                #t))))))
+    (home-page "https://archive.org/details/PrinceOfPersia_img")
+    (synopsis "Disk image containing Prince of Persia for classic Macintosh")
+    (description
+     "This package provides a Prince of Persia Macintosh disk image in the
+store for use with Basilisk II.")
+    (license #f)))
+
+(define-public basilisk-system7-prince-of-persia
+  (package
+    (name "basilisk-system7-prince-of-persia")
+    (version (string-append (package-version basilisk-system7-image) ".0"))
+    (source #f)
+    (build-system trivial-build-system)
+    (arguments
+     (list
+      #:builder
+      #~(begin
+          (let* ((out (assoc-ref %outputs "out"))
+                 (bin (string-append out "/bin"))
+                 (script (string-append bin "/basilisk-system7-prince-of-persia"))
+                 (bash #$(file-append bash-minimal "/bin/bash"))
+                 (mkdir #$(file-append coreutils "/bin/mkdir"))
+                 (cp #$(file-append coreutils "/bin/cp"))
+                 (rm #$(file-append coreutils "/bin/rm"))
+                 (chmod-bin #$(file-append coreutils "/bin/chmod"))
+                 (mktemp #$(file-append coreutils "/bin/mktemp"))
+                 (basilisk #$(file-append basilisk-emulator "/bin/BasiliskII"))
+                 (system-base-image #$(file-append basilisk-system7-image
+                                                   "/share/basilisk/System7_5_3.img"))
+                 (game-image #$(file-append basilisk-prince-of-persia-image
+                                            "/share/basilisk/PrinceOfPersia.img"))
+                 (extfs-dir #$(file-append basilisk-prince-of-persia-image
+                                           "/share/basilisk"))
+                 (default-rom #$(file-append basilisk-rom-quadra-centris-610-650-800
+                                              "/share/basilisk/roms/Quadra-Centris-610-650-800.ROM")))
+            (system* mkdir "-p" bin)
+            (call-with-output-file script
+              (lambda (port)
+                (format port "#!~a~%set -eu~%~%" bash)
+                (format port "BASILISK='~a'~%" basilisk)
+                (format port "SYSTEM_BASE_IMAGE='~a'~%" system-base-image)
+                (format port "GAME_IMAGE='~a'~%" game-image)
+                (format port "EXTFS_DIR='~a'~%" extfs-dir)
+                (format port "DEFAULT_ROM='~a'~%" default-rom)
+                (format port "MKDIR='~a'~%" mkdir)
+                (format port "CP='~a'~%" cp)
+                (format port "RM='~a'~%" rm)
+                (format port "CHMOD='~a'~%" chmod-bin)
+                (format port "MKTEMP='~a'~%~%" mktemp)
+                (display "rom_path=\"${BASILISKII_ROM:-$DEFAULT_ROM}\"\n" port)
+                (display "if [ ! -f \"$rom_path\" ]; then\n" port)
+                (display "  echo \"ROM file does not exist: $rom_path\" >&2\n" port)
+                (display "  exit 2\n" port)
+                (display "fi\n\n" port)
+                (display "state_dir=\"${XDG_STATE_HOME:-$HOME/.local/state}/basilisk-system7-prince-of-persia\"\n" port)
+                (display "\"$MKDIR\" -p \"$state_dir\"\n" port)
+                (display "rw_system_image=\"$state_dir/System7_5_3-prince-of-persia-rw.img\"\n\n" port)
+                (display "if [ \"${BASILISK_SYSTEM7_PRINCE_OF_PERSIA_RESET:-0}\" = \"1\" ]; then\n" port)
+                (display "  \"$RM\" -f \"$rw_system_image\"\n" port)
+                (display "fi\n\n" port)
+                (display "if [ ! -f \"$rw_system_image\" ]; then\n" port)
+                (display "  if ! \"$CP\" --reflink=auto \"$SYSTEM_BASE_IMAGE\" \"$rw_system_image\" 2>/dev/null; then\n" port)
+                (display "    \"$CP\" \"$SYSTEM_BASE_IMAGE\" \"$rw_system_image\"\n" port)
+                (display "  fi\n" port)
+                (display "fi\n\n" port)
+                (display "\"$CHMOD\" u+w \"$rw_system_image\"\n\n" port)
+                (display "run_dir=\"$($MKTEMP -d \"${XDG_RUNTIME_DIR:-/tmp}/basilisk-system7-prince-of-persia.XXXXXX\")\"\n" port)
+                (display "prefs_file=\"$run_dir/prefs\"\n" port)
+                (display "trap '\"$RM\" -f \"$prefs_file\"; \"$RM\" -rf \"$run_dir\"' EXIT INT TERM\n\n" port)
+                (display ": >\"$prefs_file\"\n\n" port)
+                (display "exec \"$BASILISK\" \\\n" port)
+                (display "  --config \"$prefs_file\" \\\n" port)
+                (display "  --rom \"$rom_path\" \\\n" port)
+                (display "  --disk \"$rw_system_image\" \\\n" port)
+                (display "  --disk \"$GAME_IMAGE\" \\\n" port)
+                (display "  --extfs \"$EXTFS_DIR\" \\\n" port)
+                (display "  --screen \"${BASILISKII_SCREEN:-win/1024/768}\" \\\n" port)
+                (display "  --ramsize \"${BASILISKII_RAMSIZE:-8388608}\" \\\n" port)
+                (display "  --frameskip \"${BASILISKII_FRAMESKIP:-0}\" \\\n" port)
+                (display "  --jit false \\\n" port)
+                (display "  --nosound \"${BASILISKII_NOSOUND:-false}\" \\\n" port)
+                (display "  \"$@\"\n" port)))
+            (chmod script #o555)
+            #t))))
+    (home-page "https://github.com/kanjitalk755/macemu")
+    (synopsis "Run Basilisk II System 7.5.3 with Prince of Persia media")
+    (description
+     "This package installs the @command{basilisk-system7-prince-of-persia}
+command.  It boots Basilisk II with a bundled Quadra/Centris ROM, a writable
+System 7.5.3 overlay image in @file{$XDG_STATE_HOME}, and the immutable Prince
+of Persia disk image from the store mounted via @code{--disk}.  The extfs mount
+is set to the package's store directory containing the Prince of Persia image
+and companion word list text file.  The dedicated state directory keeps this
+game's System 7 preferences and save data separate from other Basilisk II
+setups.")
     (license license:gpl2+)))
