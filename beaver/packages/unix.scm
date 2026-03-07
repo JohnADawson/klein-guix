@@ -211,3 +211,79 @@ animated '.plan' files that many people have written diddy programs to
 generate.  Asp was desigend to do go 'one bit further' that those
 programs usually do, and to be flexible with it.")
     (license #f)))
+
+(define-public macutils
+  (let ((revision "1")
+        (commit "a5f3c9c937d2495041b63f154c493d257728d6de"))
+    (package
+      (name "macutils")
+      (version (git-version "2.0b3" revision commit))
+      (source
+       (origin
+         (method git-fetch)
+         (uri (git-reference
+               (url "https://github.com/dgilman/macutils.git")
+               (commit commit)))
+         (file-name (git-file-name name version))
+         (sha256
+          (base32 "0piwiap2337d5lfgiz50gi1lk6z11hs80p0fdcqkr8zmpfgwyap8"))))
+      (build-system gnu-build-system)
+      (arguments
+       `(#:tests? #f
+         #:make-flags
+         (list (string-append "CC=" ,(cc-for-target) " -std=gnu89")
+               "CF=-DBSD -DTYPES_H -DDIRENT_H -DTERMIOS_H -DNODOT -DAPPLEDOUBLE")
+         #:phases
+         (modify-phases %standard-phases
+           (delete 'configure)
+           (add-after 'unpack 'patch-build-files
+             (lambda _
+               (substitute* "makefile"
+                 (("/bin/sh") "sh"))
+               (substitute* "crc/makefile"
+                 (("cc -O -o makecrc makecrc\\.c")
+                  "$(CC) -O -o makecrc makecrc.c")
+                 (("if test -f /usr/bin/ranlib ;\\\\")
+                  "if command -v ranlib >/dev/null 2>&1 ;\\"))
+               #t))
+           (replace 'install
+             (lambda* (#:key outputs #:allow-other-keys)
+               (let* ((out (assoc-ref outputs "out"))
+                      (bin (string-append out "/bin"))
+                      (man1 (string-append out "/share/man/man1"))
+                      (man7 (string-append out "/share/man/man7"))
+                      (doc (string-append out "/share/doc/macutils")))
+                 (mkdir-p bin)
+                 (mkdir-p man1)
+                 (mkdir-p man7)
+                 (mkdir-p doc)
+                 (for-each (lambda (program)
+                             (install-file program bin))
+                           '("macunpack/macunpack"
+                             "hexbin/hexbin"
+                             "mixed/macsave"
+                             "mixed/macstream"
+                             "binhex/binhex"
+                             "comm/tomac"
+                             "comm/frommac"))
+                 (for-each (lambda (page)
+                             (install-file page man1))
+                           '("man/binhex.1"
+                             "man/frommac.1"
+                             "man/hexbin.1"
+                             "man/macsave.1"
+                             "man/macstream.1"
+                             "man/macunpack.1"
+                             "man/tomac.1"))
+                 (install-file "man/macutils.7" man7)
+                 (install-file "README" doc)
+                 (install-file "LICENSE" doc)))))))
+      (native-inputs (list))
+      (home-page "https://github.com/dgilman/macutils")
+      (synopsis "Classic Macintosh archive and MacBinary conversion utilities")
+      (description
+       "Macutils is a collection of classic command-line tools for working with
+legacy Macintosh file formats on Unix systems.  It provides utilities to
+unpack Macintosh archives, decode BinHex files, split or combine MacBinary
+streams, and convert files to and from Macintosh transfer formats.")
+      (license (license:non-copyleft "file://LICENSE")))))
