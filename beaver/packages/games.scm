@@ -699,7 +699,14 @@ other Basilisk II setups.")
     (package
       (name "uzdoom")
       (version (git-version "nightly" "0" commit))
-      (source (local-file "/tmp/vibe/UZDoom" #:recursive? #t))
+      (source
+       (origin
+         (method url-fetch)
+         (uri "https://github.com/UZDoom/UZDoom/archive/fd3fcf897e72f96ca6d953a9cfa06a30ba7a38e7.tar.gz")
+         (file-name
+          (string-append name "-" version ".tar.gz"))
+         (sha256
+          (base32 "0pr9kxxh8lqsmm4aqr9f7sfh2wsqcw9i973f9svdnwgpq4fp72wq"))))
       (build-system cmake-build-system)
       (arguments
        (list
