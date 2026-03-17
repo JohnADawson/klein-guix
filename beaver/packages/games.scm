@@ -11,7 +11,14 @@
   #:use-module (gnu packages autotools)
   #:use-module (gnu packages bash)
   #:use-module (gnu packages base)
+  #:use-module (gnu packages compression)
+  #:use-module (gnu packages gtk)
   #:use-module (gnu packages audio)
+  #:use-module (gnu packages pulseaudio)
+  #:use-module (gnu packages video)
+  #:use-module (gnu packages mp3)
+  #:use-module (gnu packages cpp)
+  #:use-module (gnu packages linux)
   #:use-module (gnu packages gl)
   #:use-module (gnu packages fontutils)
   #:use-module (gnu packages graphics)
@@ -685,3 +692,224 @@ package's store directory containing the Lemmings image.  The dedicated state
 directory keeps this game's System 7 preferences and save data separate from
 other Basilisk II setups.")
     (license license:gpl2+)))
+
+
+(define-public uzdoom
+  (let ((commit "fd3fcf897e72f96ca6d953a9cfa06a30ba7a38e7"))
+    (package
+      (name "uzdoom")
+      (version (git-version "nightly" "0" commit))
+      (source (local-file "/tmp/vibe/UZDoom" #:recursive? #t))
+      (build-system cmake-build-system)
+      (arguments
+       (list
+        #:tests? #f
+        #:configure-flags
+        #~(list
+           "-DBUILD_NONFREE=ON"
+           "-DCMAKE_INSTALL_LIBDIR=lib"
+           "-DFORCE_NO_LTO=ON"
+           "-DPK3_QUIET_ZIPDIR=ON"
+           (string-append
+            "-DCMAKE_CXX_FLAGS="
+            "-DSHARE_DIR=\\\"" #$output "/share\\\" "
+            "-DGUIX_OUT_PK3=\\\"" #$output "/share/games/uzdoom\\\"")
+           "-DCPPDAP_USE_EXTERNAL_NLOHMANN_JSON_PACKAGE=ON"
+           "-DDYN_GTK=OFF"
+           "-DDYN_SNDFILE=OFF"
+           "-DDYN_MPG123=OFF")
+        #:phases
+        #~(modify-phases %standard-phases
+            (add-after 'unpack 'patch-source
+              (lambda _
+                ;; Use the system bzip2.
+                (delete-file-recursively "libraries/bzip2")
+
+                ;; Prefer the data files from the current output before any
+                ;; stale paths recorded in the user's configuration.
+                (substitute* "src/common/utility/findfile.cpp"
+                  (("\n\tif \\(config != nullptr && config->SetSection\\(\"FileSearch\\.Directories\"\\)\\)\n")
+                   (string-append
+                    "\n#ifdef GUIX_OUT_PK3\n"
+                    "\tBFSwad.Format(\"%s/%s\", GUIX_OUT_PK3, file);\n"
+                    "\tif (DirEntryExists(BFSwad.GetChars()))\n"
+                    "\t{\n"
+                    "\t\treturn BFSwad.GetChars();\n"
+                    "\t}\n"
+                    "#endif\n"
+                    "\n\tif (config != nullptr && config->SetSection(\"FileSearch.Directories\"))\n")))))
+            (add-after 'install 'remove-bundled-cppdap-artifacts
+              (lambda _
+                (for-each
+                 (lambda (file)
+                   (when (file-exists? file)
+                     (if (directory-exists? file)
+                         (delete-file-recursively file)
+                         (delete-file file))))
+                 (list (string-append #$output "/include/dap")
+                       (string-append #$output "/lib/cmake/cppdap")
+                       (string-append #$output "/lib/libcppdap.a")))))
+            (add-after 'remove-bundled-cppdap-artifacts 'wrap-launcher
+              (lambda* (#:key inputs #:allow-other-keys)
+                (let* ((bin (string-append #$output "/bin/uzdoom"))
+                       (real (string-append #$output "/bin/uzdoom-real"))
+                       (shell (which "sh"))
+                       (openal
+                        (dirname
+                         (search-input-file inputs "lib/libopenal.so.1"))))
+                  (rename-file bin real)
+                  (call-with-output-file bin
+                    (lambda (port)
+                      (format port "#!~a~%" shell)
+                      (format port "export LD_LIBRARY_PATH=\"~a${LD_LIBRARY_PATH:+:}$LD_LIBRARY_PATH\"~%" openal)
+                      (display "extra_paths=${GUIX_UZDOOM_PATHS:-}\n" port)
+                      (display "if [ -n \"$extra_paths\" ]; then\n" port)
+                      (display "  old_ifs=$IFS\n" port)
+                      (display "  IFS=:\n" port)
+                      (display "  set -- \"$@\"\n" port)
+                      (display "  for path in $extra_paths; do\n" port)
+                      (display "    if [ -d \"$path\" ]; then\n" port)
+                      (display "      for file in \"$path\"/*.pk3; do\n" port)
+                      (display "        if [ -f \"$file\" ]; then\n" port)
+                      (display "          set -- -file \"$file\" \"$@\"\n" port)
+                      (display "        fi\n" port)
+                      (display "      done\n" port)
+                      (display "    elif [ -f \"$path\" ]; then\n" port)
+                      (display "      set -- -file \"$path\" \"$@\"\n" port)
+                      (display "    fi\n" port)
+                      (display "  done\n" port)
+                      (display "  IFS=$old_ifs\n" port)
+                      (display "fi\n" port)
+                      (format port "exec \"~a\" \"$@\"~%" real)))
+                  (chmod bin #o555)))))))
+      (native-inputs
+       (list pkg-config
+             python))
+      (inputs
+       (list alsa-lib
+             bzip2
+             gtk+
+             libsndfile
+             libvpx
+             mesa
+             mpg123
+             nlohmann-json
+             openal
+             sdl2
+             zlib))
+      (home-page "https://github.com/UZDoom/UZDoom")
+      (synopsis "Fork of the GZDoom Doom source port")
+      (description
+       "UZDoom is a fork of GZDoom, a source port of Doom with a modern
+renderer, advanced mapping features, and the ZScript language.  This channel
+build keeps UZDoom's nonfree brightmaps, widescreen graphics, and bundled
+game-support assets enabled.")
+      (supported-systems '("x86_64-linux" "i686-linux"))
+      (license (list license:gpl3+
+                     license:lgpl3+
+                     license:bsd-3
+                     license:expat
+                     license:asl2.0
+                     license:cc-by-sa4.0
+                     (license:non-copyleft
+                      "file://wadsrc_bm/static/license.md"
+                      "Brightmaps derived from original game content.")
+                     (license:non-copyleft
+                      "file://wadsrc_widepix/static/license.md"
+                      "WidePix derived from original game content.")
+                     (license:non-copyleft
+                      "file://wadsrc_extra/nonfree/license.md"
+                      "Extra game-support assets derived from original game content.")
+                     (license:non-copyleft
+                      "file://docs/licenses/dumb.txt"
+                      "DUMB license, explicitly GPL compatible."))))))
+
+(define-public uzdoom-voxelii
+  (package
+    (name "uzdoom-voxelii")
+    (version "2.4")
+    (source
+     (origin
+       (method url-fetch)
+       (uri "https://dump.rdklein.fr/VoxelDoom_v2.4.pk3.zip")
+       (sha256
+        (base32
+         "14b3ld3nxm0is7ylvr5b717mik61rzb156mwqknp5dz19f4bj5xz"))))
+    (build-system trivial-build-system)
+    (arguments
+     (list
+      #:modules '((guix build utils))
+      #:builder
+      #~(begin
+          (use-modules (guix build utils))
+          (let* ((out (assoc-ref %outputs "out"))
+                 (share (string-append out "/share/games/uzdoom/addons/voxelii"))
+                 (unzip (search-input-file %build-inputs "/bin/unzip")))
+            (mkdir-p share)
+            (invoke unzip "-j" #$source "VoxelDoom_v2.4.pk3" "-d" share)))))
+    (native-search-paths
+     (list (search-path-specification
+            (variable "GUIX_UZDOOM_PATHS")
+            (files '("share/games/uzdoom/addons/voxelii")))))
+    (propagated-inputs
+     (list uzdoom))
+    (native-inputs
+     (list unzip))
+    (home-page
+     "https://www.moddb.com/mods/voxel-doom-ii/addons/voxel-doom-ii-with-parallax-textures")
+    (synopsis "Voxel Doom II mod package for UZDoom")
+    (description
+     "This package installs the Voxel Doom II with Parallax Textures addon for
+UZDoom and exports it through the GUIX_UZDOOM_PATHS search path so that the
+UZDoom launcher wrapper loads it automatically.")
+    (license
+     (license:non-copyleft
+      "https://www.moddb.com/mods/voxel-doom-ii/addons/voxel-doom-ii-with-parallax-textures"
+      "Voxel Doom II addon package from ModDB; upstream does not provide a
+clear free-software redistribution license."))))
+
+
+(define-public uzdoom-flashlightpp
+  (package
+    (name "uzdoom-flashlightpp")
+    (version "9.1")
+    (source
+     (origin
+       (method url-fetch)
+       (uri "https://dump.rdklein.fr/flashlight_plus_plus_v9_1.7z")
+       (sha256
+        (base32
+         "1kpmlnj225v6kdl3gw5n8mfgcl346mdngyiw7mmfqm0ckiry08ha"))))
+    (build-system trivial-build-system)
+    (arguments
+     (list
+      #:modules '((guix build utils))
+      #:builder
+      #~(begin
+          (use-modules (guix build utils))
+          (let* ((out (assoc-ref %outputs "out"))
+                 (share (string-append out "/share/games/uzdoom/addons/flashlightpp"))
+                 (sevenzip (search-input-file %build-inputs "/bin/7z")))
+            (mkdir-p share)
+            (invoke sevenzip "e" "-y" (string-append "-o" share) #$source
+                    "flashlight_plus_plus_v9_1.pk3")))))
+    (native-search-paths
+     (list (search-path-specification
+            (variable "GUIX_UZDOOM_PATHS")
+            (files '("share/games/uzdoom/addons/flashlightpp")))))
+    (propagated-inputs
+     (list uzdoom))
+    (native-inputs
+     (list 7zip))
+    (home-page
+     "https://www.moddb.com/games/doom/addons/flashlight-plus-plus")
+    (synopsis "Flashlight++ addon package for UZDoom")
+    (description
+     "This package installs the Flashlight++ addon for UZDoom and exports it
+through the GUIX_UZDOOM_PATHS search path so that the UZDoom launcher wrapper
+loads it automatically.")
+    (license
+     (license:non-copyleft
+      "https://www.moddb.com/games/doom/addons/flashlight-plus-plus"
+      "Flashlight++ addon package from ModDB; upstream does not provide a
+clear free-software redistribution license."))))
