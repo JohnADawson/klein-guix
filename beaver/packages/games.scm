@@ -920,3 +920,465 @@ loads it automatically.")
       "https://www.moddb.com/games/doom/addons/flashlight-plus-plus"
       "Flashlight++ addon package from ModDB; upstream does not provide a
 clear free-software redistribution license."))))
+
+(define kdoom-ini
+  (plain-file
+   "kdoom.ini"
+   "[IWADSearch.Directories]
+
+[FileSearch.Directories]
+
+[SoundfontSearch.Directories]
+
+[Global.Autoload]
+
+[doom.Autoload]
+
+[GlobalSettings]
+I_FriendlyWindowTitle=1
+allowsingleplayerscripts=true
+autoloadbrightmaps=true
+autoloadlights=true
+autoloadwidescreen=true
+cl_run=true
+defaultargs=
+defaultiwad=
+defaultnetaddress=
+defaultnetargs=
+defaultnetiwad=
+disableautoload=true
+freelook=true
+i_loadsupportwad=true
+inter_subtitles=true
+invertmouse=false
+invertmousex=false
+lookstrafe=false
+m_forward=1
+m_pitch=1
+m_sensitivity_x=2
+m_sensitivity_y=2
+m_side=2
+m_use_mouse=1
+map_point_coordinates=true
+mouse_capturemode=1
+queryiwad=true
+queryiwad_key=shift
+r_dynlights=true
+r_models=true
+r_multithreaded=1
+save_dir=
+screenshot_dir=
+show_messages=true
+snd_backend=openal
+snd_channels=128
+snd_efx=true
+snd_enabled=true
+snd_mastervolume=0.5
+snd_musicvolume=1
+snd_sfxvolume=1
+vid_activeinbackground=false
+vid_fullscreen=true
+vid_lowerinbackground=true
+vid_maxfps=500
+vid_preferbackend=1
+vid_rendermode=4
+vid_vsync=true
+
+[Doom.ConsoleVariables]
+adl_auto_arpeggio=false
+adl_bank=14
+adl_custom_bank=
+adl_use_custom_bank=false
+adl_use_genmidi=false
+crosshair=2
+gl_aalines=false
+gl_bloom=true
+gl_bloom_amount=1.4
+gl_coronas=true
+gl_exposure_base=0.35
+gl_exposure_min=0.35
+gl_exposure_scale=1.3
+gl_exposure_speed=0.05
+gl_fogmode=2
+gl_fxaa=4
+gl_interpolate_model_frames=true
+gl_light_models=true
+gl_light_particles=true
+gl_light_shadowmap=true
+gl_light_sprites=true
+gl_lights=true
+gl_multisample=8
+gl_multithread=true
+gl_precache=true
+gl_scale_viewport=true
+gl_seamless=true
+gl_shadowmap_filter=3
+gl_shadowmap_quality=4096
+gl_ssao=3
+gl_ssao_portals=1
+gl_ssao_strength=1
+gl_texture_filter=6
+gl_texture_filter_anisotropic=16
+gl_texture_hqresize_maxinputsize=1024
+gl_texture_hqresize_mt_height=4
+gl_texture_hqresize_mt_width=16
+gl_texture_hqresize_multithread=true
+gl_texture_hqresize_targets=15
+gl_texture_hqresizemode=6
+gl_texture_hqresizemult=6
+gl_tonemap=1
+gl_weaponlight=8
+hud_althud=true
+hud_althud_forceinternal=true
+hud_althudscale=0
+hud_aspectscale=true
+hud_oldscale=false
+hud_scale=-1
+hud_scalefactor=1
+hud_showammo=2
+hud_showitems=true
+hud_showmonsters=true
+hud_showsecrets=true
+hud_showstats=true
+hud_showtime=1
+hud_showtimestat=1
+hud_showweapons=true
+lookspring=false
+movebob=0.1
+paletteflash=0
+pickup_fade_scalar=1
+powerup_fade_scalar=1
+r_deathcamera=false
+r_drawfuzz=1
+r_maxparticles=10000
+r_portal_recursions=8
+r_radarclipper=false
+r_skymode=2
+r_vanillatrans=0
+saved_screenblocks=11
+saved_showmessages=true
+screenblocks=11
+show_obituaries=true
+snd_menuvolume=0.6
+st_oldouch=false
+st_scale=-1
+transsouls=0.75
+ui_screenborder_classic_scaling=true
+uiscale=0
+vid_allowtrueultrawide=1
+vid_cursor=None
+vid_nopalsubstitutions=false
+wi_cleantextscale=false
+wi_percents=true
+wi_showtotaltime=true
+wipetype=1
+
+[Doom.LocalServerInfo]
+compatflags=0
+compatflags2=0
+forcewater=false
+maxviewpitch=90
+r_dithertransparency=false
+r_radarclipper=false
+sv_corpsequeuesize=64
+sv_disableautohealth=false
+sv_dropstyle=0
+sv_smartaim=0
+
+[Doom.ConfigOnlyVariables]
+
+[Doom.UnknownConsoleVariables]
+
+[Doom.ConsoleAliases]
+Name=FPP_Toggle
+Command=netevent flashlight_plus_toggle
+
+[Doom.Bindings]
+1=slot 1
+2=slot 2
+3=slot 3
+4=slot 4
+5=slot 5
+6=slot 6
+7=slot 7
+8=slot 8
+9=slot 9
+0=slot 0
+-=sizedown
+Equals=sizeup
+Tab=togglemap
+Z=+forward
+E=+use
+T=messagemode
+LeftBracket=invprev
+RightBracket=invnext
+Enter=invuse
+Q=+moveleft
+S=+back
+D=+moveright
+`=toggleconsole
+Shift=+speed
+\\=+showscores
+X=crouch
+Space=+jump
+CapsLock=toggle cl_run
+F=netevent flashlight_plus_toggle
+F1=menu_help
+F2=menu_save
+F3=menu_load
+F4=menu_options
+F5=menu_display
+F6=quicksave
+F7=menu_endgame
+F8=togglemessages
+F9=quickload
+F10=menu_quit
+F11=bumplight
+F12=spynext
+SysRq=screenshot
+Pause=pause
+Home=land
+PgUp=+moveup
+End=centerview
+PgDn=+lookup
+Ins=+movedown
+Del=+lookdown
+Mouse1=+attack
+Mouse2=+altattack
+Mouse3=+gb_toggle_weapon_menu
+MWheelUp=weapprev
+MWheelDown=weapnext
+MWheelRight=invnext
+MWheelLeft=invprev
+LStickRight=+moveright
+LStickLeft=+moveleft
+LStickDown=+back
+LStickUp=+forward
+RStickRight=+right
+RStickLeft=+left
+RStickDown=+lookdown
+RStickUp=+lookup
+DPadUp=slot 1
+DPadDown=invuse
+DPadLeft=invprev
+DPadRight=invnext
+Pad_Start=menu_main
+Pad_Back=togglemap
+RThumb=+zoom
+LShoulder=weapprev
+RShoulder=weapnext
+LTrigger=+altattack
+RTrigger=+attack
+Pad_A=+use
+Pad_B=crouch
+Pad_X=+reload
+Pad_Y=+jump
+Paddle_1=slot 2
+Paddle_2=slot 3
+Paddle_3=slot 4
+Paddle_4=slot 5
+Guide=pause
+Pad_Touchpad=togglemap
+
+[Doom.DoubleBindings]
+
+[Doom.AutomapBindings]
+0=am_gobig
+-=+am_zoomout
+Equals=+am_zoomin
+P=am_toggletexture
+F=am_togglefollow
+G=am_togglegrid
+C=am_clearmarks
+M=am_setmark
+KP-=+am_zoomout
+KP+=+am_zoomin
+UpArrow=+am_panup
+LeftArrow=+am_panleft
+RightArrow=+am_panright
+DownArrow=+am_pandown
+MWheelUp=am_zoom 1.2
+MWheelDown=am_zoom -1.2
+DPadUp=+am_panup
+DPadDown=+am_pandown
+DPadLeft=+am_panleft
+DPadRight=+am_panright
+LShoulder=+am_zoomout
+RShoulder=+am_zoomin
+Pad_A=am_setmark
+Pad_B=am_clearmarks
+Pad_X=am_togglefollow
+
+[Doom.Player.Mod]
+cheello_parallaxtextures=true
+cl_flashlight_plus_color=78 78 b4
+cl_flashlight_plus_color_2_mult=2
+cl_flashlight_plus_inner=32
+cl_flashlight_plus_inner_2=0
+cl_flashlight_plus_intensity=512
+cl_flashlight_plus_intensity_2=512
+cl_flashlight_plus_location=2
+cl_flashlight_plus_outer=40
+cl_flashlight_plus_outer_2=15
+cl_flashlight_plus_second_beam=true
+cl_fpp_alertmonsters=true
+cl_fpp_attenuated=false
+cl_fpp_custpos_x=0
+cl_fpp_custpos_y=0
+cl_fpp_custpos_z=0
+cl_fpp_interpolate=true
+cl_fpp_noise=false
+cl_fpp_noise_min=0.9
+cl_fpp_sound=0
+cl_fpp_sway_damping=1
+cl_fpp_sway_inertia=1
+cl_fpp_sway_spring=1
+cl_fpp_sway_type=0
+gb_mouse_in_wheel=true
+gb_view_type=1
+
+[Doom.LocalServerInfo.Mod]
+cheello_explosionvoxel=true
+cheello_monsterfaceskiller=true
+cheello_monsterpitchtotarget=false
+cheello_precachevoxels=false
+cheello_smoothmonsterrotation=false
+cheello_spherevoxel=true
+cheello_spinningpickups=1
+
+[Doom.ConfigOnlyVariables.Mod]
+
+[Doom.FPPBind.Bindings]
+F=FPP_Toggle
+
+[Doom.FPPBind.DoubleBindings]
+"))
+
+(define-public uzdoom-gearbox
+  (package
+    (name "uzdoom-gearbox")
+    (version "0.7.3")
+    (source
+     (origin
+       (method url-fetch)
+       (uri
+        "https://github.com/mmaulwurff/gearbox/releases/download/v0.7.3/gearbox-0.7.3.pk3")
+       (sha256
+        (base32
+         "0rc2jk1w9mk52xs4ribvp8nl16lq8dy2627r8yi14xlf9a73ba3f"))))
+    (build-system trivial-build-system)
+    (arguments
+     (list
+      #:modules '((guix build utils))
+      #:builder
+      #~(begin
+          (use-modules (guix build utils))
+          (let* ((out (assoc-ref %outputs "out"))
+                 (share (string-append out "/share/games/uzdoom/addons/gearbox")))
+            (mkdir-p share)
+            (copy-file #$source
+                       (string-append share "/gearbox-0.7.3.pk3"))))))
+    (native-search-paths
+     (list (search-path-specification
+            (variable "GUIX_UZDOOM_PATHS")
+            (files '("share/games/uzdoom/addons/gearbox")))))
+    (propagated-inputs
+     (list uzdoom))
+    (home-page "https://github.com/mmaulwurff/gearbox")
+    (synopsis "Gearbox weapon and inventory wheel for UZDoom")
+    (description
+     "This package installs Gearbox, a weapon and inventory selection addon for
+UZDoom, and exports it through the GUIX_UZDOOM_PATHS search path so that the
+UZDoom launcher wrapper can load it automatically.")
+    (license license:gpl3)))
+
+(define-public kdoom
+  (package
+    (name "kdoom")
+    (version "0")
+    (source #f)
+    (build-system trivial-build-system)
+    (arguments
+     (list
+      #:modules '((guix build utils))
+      #:builder
+      #~(begin
+          (use-modules (guix build utils))
+          (let* ((out (assoc-ref %outputs "out"))
+                 (bin (string-append out "/bin"))
+                 (share (string-append out "/share/kdoom"))
+                 (launcher (string-append bin "/kdoom"))
+                 (config (string-append share "/kdoom.ini"))
+                 (shell (search-input-file %build-inputs "/bin/sh"))
+                 (cp (search-input-file %build-inputs "/bin/cp"))
+                 (chmod-bin (search-input-file %build-inputs "/bin/chmod"))
+                 (mkdir (search-input-file %build-inputs "/bin/mkdir"))
+                 (mktemp (search-input-file %build-inputs "/bin/mktemp"))
+                 (rm (search-input-file %build-inputs "/bin/rm"))
+                 (uzdoom (search-input-file %build-inputs "/bin/uzdoom"))
+                 (voxel
+                  (search-input-file
+                   %build-inputs
+                   "/share/games/uzdoom/addons/voxelii/VoxelDoom_v2.4.pk3"))
+                 (flashlight
+                  (search-input-file
+                   %build-inputs
+                   "/share/games/uzdoom/addons/flashlightpp/flashlight_plus_plus_v9_1.pk3"))
+                 (gearbox
+                  (search-input-file
+                   %build-inputs
+                   "/share/games/uzdoom/addons/gearbox/gearbox-0.7.3.pk3")))
+            (mkdir-p bin)
+            (mkdir-p share)
+            (copy-file #$kdoom-ini config)
+            (call-with-output-file launcher
+              (lambda (port)
+                (format port "#!~a~%" shell)
+                (format
+                 port
+                 "export GUIX_UZDOOM_PATHS='~a:~a:~a'~%"
+                 gearbox
+                 flashlight
+                 voxel
+                 )
+                (format
+                 port
+                 "tmpdir=\"$(~a -d \"${TMPDIR:-/tmp}/kdoom.XXXXXX\")\" || exit 1~%"
+                 mktemp)
+                (format
+                 port
+                 "cleanup() { status=$?; ~a -rf \"$tmpdir\"; exit $status; }~%"
+                 rm)
+                (format port "trap cleanup EXIT HUP INT TERM~%")
+                (format
+                 port
+                 "~a ~a \"$tmpdir/kdoom.ini\"~%"
+                 cp
+                 config)
+                (format
+                 port
+                 "~a u+w \"$tmpdir/kdoom.ini\"~%"
+                 chmod-bin)
+                (format
+                 port
+                 "'~a' -config \"$tmpdir/kdoom.ini\" \"$@\"~%"
+                 uzdoom
+                 )
+                (format port "exit $?~%")))
+            (chmod launcher #o555)))))
+    (inputs
+     (list uzdoom
+           coreutils
+           uzdoom-gearbox
+           uzdoom-voxelii
+           uzdoom-flashlightpp))
+    (native-inputs
+     (list bash-minimal))
+    (home-page "https://github.com/UZDoom/UZDoom")
+    (synopsis "Curated UZDoom launcher with bundled config and addon set")
+    (description
+     "KDOOM is a thin launcher package around UZDoom.  It forces an embedded,
+pathless configuration derived from the local UZDoom setup and enables the
+Voxel Doom II, Flashlight++, and Gearbox addons through explicit command-line
+loading.")
+    (license license:expat)))
