@@ -1,6 +1,6 @@
 ;;; mbr-qcow2-btrfs image type for local channel.
 
-(define-module (gnu system images mbr-qcow2-btrfs)
+(define-module (beaver system images mbr-qcow2-btrfs)
   #:use-module (gnu bootloader)
   #:use-module (gnu image)
   #:use-module (gnu system)

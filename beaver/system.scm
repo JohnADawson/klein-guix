@@ -14,7 +14,8 @@
   #:use-module (gnu services shepherd)
   #:use-module (gnu services ssh)
   #:use-module (gnu services networking)
-  #:use-module (gnu services ndppd)
+  #:use-module (beaver services libvirt-vm)
+  #:use-module (beaver services ndppd)
   #:use-module (gnu services telephony)
   #:use-module (gnu services sysctl)
   #:use-module (gnu bootloader)
@@ -35,6 +36,7 @@
   #:use-module (srfi srfi-26)
   #:use-module (srfi srfi-34)
   #:use-module (ice-9 match)
+  #:use-module (ice-9 regex)
   #:use-module (gcrypt hash)
   #:use-module (rnrs bytevectors)
   #:use-module (beaver functional-services)
@@ -67,6 +69,8 @@
             os/file
             nobody-like-user
             ssh-user
+            ssh-gh-user
+            os/tenant-vms
             os/setuid
             os/setcap
             suc-private-channel
@@ -485,6 +489,213 @@ with the given key file names or file-like objects as SSH public keys."
                            (local-file keyfile)
                            keyfile)))
             keys))))
+
+(define* (ssh-gh-user os user #:key keys)
+  "Return a copy of OS edited so USER can authenticate with SSH public keys and
+only establish local tunnels to remote Unix sockets.  No shell, TTY, SFTP,
+remote commands, TCP forwarding, remote forwarding, agent forwarding or X11 are
+allowed."
+  (-> os
+      (groups user)
+      (users
+       (user-account
+        (name user)
+        (group user)
+        (home-directory "/var/empty")
+        (shell (file-append shadow "/sbin/nologin"))))
+      (extend-service
+       openssh
+       (map (lambda (keyfile)
+              `(,user ,(if (string? keyfile)
+                           (local-file keyfile)
+                           keyfile)))
+            keys))
+      (modify-service
+       openssh
+       (extra-content
+        (string-append "
+Match User " user "
+    AllowAgentForwarding no
+    AllowTcpForwarding local
+    AllowStreamLocalForwarding local
+    GatewayPorts no
+    PermitListen none
+    PermitOpen none
+    PermitTunnel no
+    PermitUserRC no
+    PermitTTY no
+    X11Forwarding no
+")))))
+
+(define (plist-value plist key)
+  (let loop ((rest plist))
+    (match rest
+      (() #f)
+      ((k v tail ...)
+       (if (eq? k key) v (loop tail)))
+      (_
+       (error "invalid plist" plist)))))
+
+(define* (plist-ref plist key #:optional default)
+  (let ((value (plist-value plist key)))
+    (if value value default)))
+
+(define (vm-domain-name vm)
+  (let ((username (plist-ref vm #:username))
+        (id (plist-ref vm #:id)))
+    (unless (string? username)
+      (error "VM #:username must be a string" vm))
+    (unless (integer? id)
+      (error "VM #:id must be an integer domain suffix" vm))
+    (string-append username (number->string id))))
+
+(define (lookup-customer customers username)
+  (or (find (lambda (customer)
+              (equal? (plist-ref customer #:username) username))
+            customers)
+      (error "no customer found for VM username" username)))
+
+(define (tenant-names customers vms)
+  "Return the distinct tenant name strings referenced by VMS.
+
+CUSTOMERS is the authoritative customer plist list.  VMS is the VM plist list.
+Each VM contributes its tenant name directly via #:username.
+
+The returned value has the shape:
+
+  (\"tenant1\" \"tenant2\" ...)
+
+Each tenant appears at most once.  An error is raised if a VM references an
+unknown customer."
+  (fold-right
+   (lambda (vm result)
+     (let ((tenant (plist-ref vm #:username)))
+       (unless (string? tenant)
+         (error "VM #:username must be a string" vm))
+       (lookup-customer customers tenant)
+       (if (member tenant result)
+           result
+           (cons tenant result))))
+   '()
+   vms))
+
+(define (network-suffixes vms)
+  "Return the distinct integer IP suffixes referenced by VMS.
+
+VMS is the VM plist list.  The returned value has the shape:
+
+  (1 7 42 ...)
+
+Each suffix appears at most once.  VMs sharing a suffix are expected to share
+the corresponding network bridge.  An error is raised if a VM carries a
+non-integer #:ip-suffix."
+  (fold-right
+   (lambda (vm result)
+     (let ((ip-suffix (plist-ref vm #:ip-suffix)))
+       (unless (integer? ip-suffix)
+         (error "VM #:ip-suffix must be an integer" vm))
+       (if (member ip-suffix result)
+           result
+           (cons ip-suffix result))))
+   '()
+   vms))
+
+(define (libvirt-dynamic-ownership os)
+  "Return a copy of OS with libvirt's QEMU driver configured to honor
+per-domain DAC ownership.
+
+This is required because tenant VM definitions install a static DAC seclabel in
+their libvirt XML.  With `dynamic_ownership = 1', libvirt/QEMU relabels the VM
+resources it creates, including the auto-generated VNC Unix socket, to the
+tenant user and group named in that seclabel.  That lets each tenant access its
+own VNC socket without any activation-time chmod/chown fixups, while keeping
+other tenants out."
+  (extend-service
+   os
+   etc
+   `(("libvirt/qemu.conf"
+      ,(plain-file
+        "qemu.conf"
+        "dynamic_ownership = 1\nvnc_auto_unix_socket = 1\n")))))
+
+(define* (os/tenant-vms os customers vms
+                        #:key
+                        (upstream-interface "eno1")
+                        (ipv6-prefix "2001:4d78:630:d0")
+                        (image-directory "/var/lib/libvirt/images")
+                        (default-memory 16384)
+                        (default-vcpu 8)
+                        (default-disk-format "raw")
+                        (default-autostart? #t))
+  "Attach tenant-backed libvirt VMs to OS using authoritative CUSTOMER and VM
+plists.
+
+CUSTOMERS are keyed by #:username and include at least #:ssh-key.  VMS include
+at least #:username, #:ip-suffix and numeric #:id.  The tenant SSH user / group
+namespace comes directly from VM #:username.  The libvirt domain name is
+USERNAME concatenated with the numeric ID suffix.  Network bridges are keyed by
+VM #:ip-suffix, so VMs sharing a suffix share the same bridge even if they
+belong to different tenants."
+  (let* ((os* (-> os
+                  (add-service libvirt-vm)
+                  (libvirt-dynamic-ownership)))
+         (tenants (tenant-names customers vms))
+         (suffixes (network-suffixes vms))
+         (os-with-tenants
+          (fold-right
+           (lambda (name result)
+             (let* ((customer (lookup-customer customers name))
+                    (ssh-key (plist-ref customer #:ssh-key)))
+               (unless (string? ssh-key)
+                 (error "customer #:ssh-key must be a string" customer))
+               (ssh-gh-user
+                result
+                name
+                #:keys (list
+                        (plain-file (string-append name ".pub")
+                                    ssh-key)))))
+           os*
+           tenants))
+         (os-with-networks
+          (fold-right
+           (lambda (ip-suffix result)
+             (os/ndppd-vbridge
+              result
+              upstream-interface
+              (format #f "~a:~4,'0x::/80" ipv6-prefix ip-suffix)
+              ip-suffix))
+           os-with-tenants
+           suffixes)))
+    (fold-right
+     (lambda (vm result)
+       (let* ((tenant (plist-ref vm #:username))
+              (domain-id (vm-domain-name vm))
+              (ip-suffix (plist-ref vm #:ip-suffix))
+              (memory (plist-ref vm #:memory default-memory))
+              (vcpu (plist-ref vm #:vcpu default-vcpu))
+              (disk-format (plist-ref vm #:disk-format default-disk-format))
+              (autostart? (plist-ref vm #:autostart? default-autostart?))
+              (image-path (plist-ref vm
+                                     #:image-path
+                                     (string-append image-directory "/"
+                                                    domain-id ".raw"))))
+         (unless (string? tenant)
+           (error "VM #:username must be a string" vm))
+         (extend-service
+          result
+          libvirt-vm
+          (list
+           (libvirt-vm-domain-configuration
+            (name domain-id)
+            (memory memory)
+            (image-path image-path)
+            (disk-format disk-format)
+            (vnc-socket-user tenant)
+            (vcpu vcpu)
+            (bridge (format #f "vbr-~a" ip-suffix))
+            (autostart? autostart?))))))
+     os-with-networks
+     vms)))
 
 (define* (http-reverse-proxy os #:key 
                              (from-host "127.0.0.1")
@@ -979,10 +1190,12 @@ mount.9p wrapper is installed, which implies it is setuid root."
                      #:owner "root"
                      #:group "users")))))
 
-(define* (os/ndppd-vbridge os upstream-interface ipv6-range name)
-  "Return a copy of OS that creates a bridge named \"vbr-NAME\" with host-side
-address fe80::1/64 and adds an ndppd rule proxying IPV6-RANGE from
-UPSTREAM-INTERFACE to that bridge."
+(define* (os/ndppd-vbridge os upstream-interface ipv6-range ip-suffix)
+  "Return a copy of OS that creates the bridge for IP-SUFFIX and proxies
+IPV6-RANGE from UPSTREAM-INTERFACE to it.
+
+The bridge is named \"vbr-IP-SUFFIX\", so VMs sharing the same suffix share the
+same L2 segment regardless of tenant ownership."
   (define (u8->hex byte)
     (format #f "~2,'0x" byte))
 
@@ -999,9 +1212,9 @@ UPSTREAM-INTERFACE to that bridge."
       (string-append (u8->hex b0) ":" (u8->hex b1) ":" (u8->hex b2)
                      ":" (u8->hex b3) ":" (u8->hex b4) ":" (u8->hex b5))))
 
-  (let* ((bridge-name (string-append "vbr-" name))
+  (let* ((bridge-name (format #f "vbr-~a" ip-suffix))
          (bridge-provision
-          (string->symbol (string-append "vbridge-" name)))
+          (string->symbol (format #f "vbridge-~a" ip-suffix)))
          (proxy
           (ndppd-proxy-configuration
            (interface upstream-interface)

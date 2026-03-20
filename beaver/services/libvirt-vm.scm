@@ -1,9 +1,8 @@
 ;;; GNU Guix --- Functional package management for GNU
 ;;; Copyright © 2026 Edouard Klein <edk@beaver-labs.com>
 
-(define-module (gnu services libvirt-vm)
+(define-module (beaver services libvirt-vm)
   #:use-module (gnu services)
-  #:use-module (gnu packages base)
   #:use-module (gnu packages virtualization)
   #:use-module (guix gexp)
   #:use-module (guix records)
@@ -19,7 +18,7 @@
             libvirt-vm-domain-configuration-image-path
             libvirt-vm-domain-configuration-vcpu
             libvirt-vm-domain-configuration-bridge
-            libvirt-vm-domain-configuration-vnc-socket-directory
+            libvirt-vm-domain-configuration-vnc-socket-user
             libvirt-vm-domain-configuration-mac-address
             libvirt-vm-domain-configuration-domain-type
             libvirt-vm-domain-configuration-disk-format
@@ -44,9 +43,9 @@
   (vcpu         libvirt-vm-domain-configuration-vcpu
                 (default 1))
   (bridge       libvirt-vm-domain-configuration-bridge)
-  (vnc-socket-directory
-                libvirt-vm-domain-configuration-vnc-socket-directory
-                (default "default"))
+  (vnc-socket-user
+                libvirt-vm-domain-configuration-vnc-socket-user
+                (default "nobody"))
   (mac-address  libvirt-vm-domain-configuration-mac-address
                 (default #f))
   (domain-type  libvirt-vm-domain-configuration-domain-type
@@ -107,21 +106,6 @@
     (other
      (error "invalid libvirt VM domain type, expected symbol or string" other))))
 
-(define (valid-vnc-socket-directory? value)
-  (and (string? value)
-       (not (string-null? value))
-       (not (string-prefix? "/" value))
-       (not (string-contains value ".."))
-       (not (string-contains value "\0"))))
-
-(define (libvirt-vm-vnc-socket-path vm)
-  (string-append
-   "/run/libvirt/vnc/"
-   (libvirt-vm-domain-configuration-vnc-socket-directory vm)
-   "/"
-   (libvirt-vm-domain-configuration-name vm)
-   ".sock"))
-
 (define (assert-unique-vm-names vms)
   (fold (lambda (vm names)
           (let ((name (libvirt-vm-domain-configuration-name vm)))
@@ -139,8 +123,8 @@
          (image-path (libvirt-vm-domain-configuration-image-path vm))
          (vcpu (libvirt-vm-domain-configuration-vcpu vm))
          (bridge (libvirt-vm-domain-configuration-bridge vm))
-         (vnc-socket-directory
-          (libvirt-vm-domain-configuration-vnc-socket-directory vm))
+         (vnc-socket-user
+          (libvirt-vm-domain-configuration-vnc-socket-user vm))
          (autostart? (libvirt-vm-domain-configuration-autostart? vm))
          (mac-address (or (libvirt-vm-domain-configuration-mac-address vm)
                           (deterministic-mac-address name))))
@@ -155,10 +139,10 @@
       (error "libvirt VM image-path must be an absolute path" name image-path))
     (unless (and (string? bridge) (not (string-null? bridge)))
       (error "libvirt VM bridge must be a non-empty string" name bridge))
-    (unless (valid-vnc-socket-directory? vnc-socket-directory)
-      (error "libvirt VM vnc-socket-directory must be a relative directory name"
+    (unless (and (string? vnc-socket-user) (not (string-null? vnc-socket-user)))
+      (error "libvirt VM vnc-socket-user must be a non-empty string"
              name
-             vnc-socket-directory))
+             vnc-socket-user))
     (unless (boolean? autostart?)
       (error "libvirt VM autostart? must be a boolean" name autostart?))
     (unless (regexp-exec %mac-address-regexp mac-address)
@@ -173,8 +157,9 @@
          (image-path (xml-escape (libvirt-vm-domain-configuration-image-path vm)))
          (vcpu (number->string (libvirt-vm-domain-configuration-vcpu vm)))
          (bridge (xml-escape (libvirt-vm-domain-configuration-bridge vm)))
+         (vnc-socket-user
+          (xml-escape (libvirt-vm-domain-configuration-vnc-socket-user vm)))
          (mac-address (xml-escape (validate-libvirt-vm-domain vm)))
-         (vnc-socket-path (xml-escape (libvirt-vm-vnc-socket-path vm)))
          (domain-type (xml-escape
                        (domain-type->string
                         (libvirt-vm-domain-configuration-domain-type vm))))
@@ -197,6 +182,9 @@
      "  <on_poweroff>destroy</on_poweroff>\n"
      "  <on_reboot>restart</on_reboot>\n"
      "  <on_crash>destroy</on_crash>\n"
+     "  <seclabel type='static' model='dac' relabel='yes'>\n"
+     "    <label>" vnc-socket-user ":" vnc-socket-user "</label>\n"
+     "  </seclabel>\n"
      "  <devices>\n"
      "    <emulator>/run/current-system/profile/bin/qemu-system-x86_64</emulator>\n"
      "    <disk type='file' device='disk'>\n"
@@ -221,8 +209,8 @@
      "    <channel type='unix'>\n"
      "      <target type='virtio' name='org.qemu.guest_agent.0'/>\n"
      "    </channel>\n"
-     "    <graphics type='vnc' socket='" vnc-socket-path "'>\n"
-     "      <listen type='socket' socket='" vnc-socket-path "'/>\n"
+     "    <graphics type='vnc'>\n"
+     "      <listen type='socket'/>\n"
      "    </graphics>\n"
      "    <video>\n"
      "      <model type='vga' vram='16384' heads='1' primary='yes'/>\n"
@@ -262,32 +250,12 @@
                      (list xml-entry))))
              vms))))
 
-(define (libvirt-vm-activation config)
-  (let ((vnc-socket-directories
-         (delete-duplicates
-          (map (lambda (vm)
-                 (string-append "/run/libvirt/vnc/"
-                                (libvirt-vm-domain-configuration-vnc-socket-directory vm)))
-               (libvirt-vm-configuration-vms config)))))
-  #~(begin
-      (use-modules (guix build utils))
-      (define chown-command (string-append #$coreutils "/bin/chown"))
-
-      (define (mkdir+chown directory)
-        (mkdir-p directory)
-        (invoke chown-command "nobody:kvm" directory))
-
-      (mkdir+chown "/run/libvirt/vnc")
-      (for-each mkdir+chown '#$vnc-socket-directories))))
-
 (define libvirt-vm-service-type
   (service-type
   (name 'libvirt-vm)
    (extensions
     (list (service-extension etc-service-type
-                             libvirt-vm-etc-files)
-          (service-extension activation-service-type
-                             libvirt-vm-activation)))
+                             libvirt-vm-etc-files)))
    (compose concatenate)
    (extend (lambda (config additional-vms)
              (libvirt-vm-configuration
@@ -300,5 +268,4 @@
 entry in @file{/etc/libvirt/qemu/autostart}.  Extend this service with
 additional @code{libvirt-vm-domain-configuration} records provided as
 lists.  Also install declarative @file{/etc/libvirt/secrets} and
-@file{/etc/libvirt/nwfilter}.  Create runtime VNC socket directories in
-@file{/run/libvirt/vnc}.")))
+@file{/etc/libvirt/nwfilter}.")))
