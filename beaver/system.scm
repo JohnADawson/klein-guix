@@ -501,6 +501,9 @@ allowed."
        (user-account
         (name user)
         (group user)
+        ;; Tenant-owned QEMU processes run under this DAC identity, so they
+        ;; need access to /dev/kvm when the generated domain type is 'kvm'.
+        (supplementary-groups '("kvm"))
         (home-directory "/var/empty")
         (shell (file-append shadow "/sbin/nologin"))))
       (extend-service
