@@ -1,16 +1,18 @@
 #!/usr/bin/env -S guile -s
 !#
 
-(use-modules (ice-9 ftw)
-             (ice-9 format)
-             (ice-9 match)
-             (ice-9 popen)
-             (ice-9 rdelim)
-             (ice-9 regex)
-             (ice-9 session)
-             (srfi srfi-1)
-             (beaver system)
-             (beaver services libvirt-vm))
+(define-module (scripts check-vm-disks)
+  #:use-module (ice-9 ftw)
+  #:use-module (ice-9 format)
+  #:use-module (ice-9 match)
+  #:use-module (ice-9 popen)
+  #:use-module (ice-9 rdelim)
+  #:use-module (ice-9 regex)
+  #:use-module (ice-9 session)
+  #:use-module (srfi srfi-1)
+  #:use-module (beaver system)
+  #:use-module (beaver services libvirt-vm)
+  #:export (main))
 
 (define %default-size "70GiB")
 (define %default-mode #o600)
