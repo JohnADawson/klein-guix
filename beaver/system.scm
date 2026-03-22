@@ -40,6 +40,7 @@
   #:use-module (gcrypt hash)
   #:use-module (rnrs bytevectors)
   #:use-module (beaver functional-services)
+  #:use-module (beaver packages hosting)
   #:use-module (beaver packages plan9)
   #:use-module (beaver packages unix)
   #:export (%beaverlabs-channels
@@ -496,11 +497,11 @@ with the given key file names or file-like objects as SSH public keys."
                            keyfile)))
             keys))))
 
-(define* (ssh-gh-user os user #:key keys)
+(define* (ssh-gh-user os user #:key keys (profile-packages '()) (forced-command #f))
   "Return a copy of OS edited so USER can authenticate with SSH public keys and
-only establish local tunnels to remote Unix sockets.  No shell, TTY, SFTP,
-remote commands, TCP forwarding, remote forwarding, agent forwarding or X11 are
-allowed."
+only establish local tunnels to remote Unix sockets.  The account has no shell,
+no SFTP, no remote commands, no agent forwarding, and no X11.  When
+FORCED-COMMAND is set, sshd always runs it for interactive sessions."
   (-> os
       (groups user)
       (users
@@ -512,6 +513,10 @@ allowed."
         (supplementary-groups '("kvm"))
         (home-directory "/var/empty")
         (shell (file-append shadow "/sbin/nologin"))))
+      ((lambda (result)
+         (if (null? profile-packages)
+             result
+             (apply packages result profile-packages))))
       (extend-service
        openssh
        (map (lambda (keyfile)
@@ -524,6 +529,7 @@ allowed."
        (extra-content
         (string-append "
 Match User " user "
+    PasswordAuthentication no
     AllowAgentForwarding no
     AllowTcpForwarding local
     AllowStreamLocalForwarding local
@@ -532,9 +538,12 @@ Match User " user "
     PermitOpen none
     PermitTunnel no
     PermitUserRC no
-    PermitTTY no
+    PermitTTY yes
     X11Forwarding no
-")))))
+    Subsystem sftp /dev/null
+" (if forced-command
+       (string-append "    ForceCommand " forced-command "\n")
+       ""))))))
 
 (define (plist-value plist key)
   (let loop ((rest plist))
@@ -709,6 +718,8 @@ belong to different tenants."
                (ssh-gh-user
                 result
                 name
+                #:profile-packages (list guix-hosting-tui)
+                #:forced-command "/run/current-system/profile/bin/guix-hosting-tui"
                 #:keys (list
                         (plain-file (string-append name ".pub")
                                     ssh-key)))))
