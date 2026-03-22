@@ -442,15 +442,24 @@
       (if (and all-ok? (null? create-domains))
           (format #t "All VM disks exist with the expected ownership and mode.~%")))))
 
-(catch #t
-  (lambda ()
-    (main (command-line)))
-  (lambda (key . args)
-    (match args
-      ((_ message irritants . _)
-       (if (and (string? message) (list? irritants))
-           (apply format #t (string-append "Error: " message "~%") irritants)
-           (format #t "Error: ~a ~s~%" key args)))
-      (_
-       (format #t "Error: ~a ~s~%" key args)))
-    (exit 1)))
+(define (invoked-as-script?)
+  (let ((argv (command-line)))
+    (and (pair? argv)
+         (string? (car argv))
+         (string=? (basename (car argv))
+                   (basename (or (current-filename)
+                                 "check-vm-disks.scm"))))))
+
+(when (invoked-as-script?)
+  (catch #t
+    (lambda ()
+      (main (command-line)))
+    (lambda (key . args)
+      (match args
+        ((_ message irritants . _)
+         (if (and (string? message) (list? irritants))
+             (apply format #t (string-append "Error: " message "~%") irritants)
+             (format #t "Error: ~a ~s~%" key args)))
+        (_
+         (format #t "Error: ~a ~s~%" key args)))
+      (exit 1))))
