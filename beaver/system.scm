@@ -73,6 +73,7 @@
             os/tenant-vms
             vm-domain-name
             lookup-customer
+            ip-suffix->ipv6-hextet
             tenant-vm-image-path
             tenant-vm-disk-format
             tenant-vm-libvirt-domain
@@ -563,6 +564,11 @@ Match User " user "
             customers)
       (error "no customer found for VM username" username)))
 
+(define (ip-suffix->ipv6-hextet ip-suffix)
+  (unless (integer? ip-suffix)
+    (error "VM #:ip-suffix must be an integer" ip-suffix))
+  (format #f "~x" ip-suffix))
+
 (define* (tenant-vm-image-path vm
                                #:key
                                (image-directory "/var/lib/libvirt/images"))
@@ -714,7 +720,9 @@ belong to different tenants."
              (os/ndppd-vbridge
               result
               upstream-interface
-              (format #f "~a:~4,'0x::/80" ipv6-prefix ip-suffix)
+              (format #f "~a:~a::/80"
+                      ipv6-prefix
+                      (ip-suffix->ipv6-hextet ip-suffix))
               ip-suffix))
            os-with-tenants
            suffixes)))
