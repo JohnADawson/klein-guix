@@ -71,6 +71,11 @@
             ssh-user
             ssh-gh-user
             os/tenant-vms
+            vm-domain-name
+            lookup-customer
+            tenant-vm-image-path
+            tenant-vm-disk-format
+            tenant-vm-libvirt-domain
             os/setuid
             os/setcap
             suc-private-channel
@@ -558,6 +563,50 @@ Match User " user "
             customers)
       (error "no customer found for VM username" username)))
 
+(define* (tenant-vm-image-path vm
+                               #:key
+                               (image-directory "/var/lib/libvirt/images"))
+  (plist-ref vm
+             #:image-path
+             (string-append image-directory "/"
+                            (vm-domain-name vm)
+                            ".raw")))
+
+(define* (tenant-vm-disk-format vm
+                                #:key
+                                (default-disk-format "raw"))
+  (plist-ref vm #:disk-format default-disk-format))
+
+(define* (tenant-vm-libvirt-domain vm
+                                   #:key
+                                   (default-memory 16384)
+                                   (default-vcpu 8)
+                                   (default-disk-format "raw")
+                                   (default-autostart? #t)
+                                   (image-directory "/var/lib/libvirt/images"))
+  (let* ((tenant (plist-ref vm #:username))
+         (domain-id (vm-domain-name vm))
+         (ip-suffix (plist-ref vm #:ip-suffix))
+         (memory (plist-ref vm #:memory default-memory))
+         (vcpu (plist-ref vm #:vcpu default-vcpu))
+         (disk-format (tenant-vm-disk-format vm
+                                             #:default-disk-format
+                                             default-disk-format))
+         (autostart? (plist-ref vm #:autostart? default-autostart?))
+         (image-path (tenant-vm-image-path vm
+                                           #:image-directory image-directory)))
+    (unless (string? tenant)
+      (error "VM #:username must be a string" vm))
+    (libvirt-vm-domain-configuration
+     (name domain-id)
+     (memory memory)
+     (image-path image-path)
+     (disk-format disk-format)
+     (vnc-socket-user tenant)
+     (vcpu vcpu)
+     (bridge (format #f "vbr-~a" ip-suffix))
+     (autostart? autostart?))))
+
 (define (tenant-names customers vms)
   "Return the distinct tenant name strings referenced by VMS.
 
@@ -671,32 +720,16 @@ belong to different tenants."
            suffixes)))
     (fold-right
      (lambda (vm result)
-       (let* ((tenant (plist-ref vm #:username))
-              (domain-id (vm-domain-name vm))
-              (ip-suffix (plist-ref vm #:ip-suffix))
-              (memory (plist-ref vm #:memory default-memory))
-              (vcpu (plist-ref vm #:vcpu default-vcpu))
-              (disk-format (plist-ref vm #:disk-format default-disk-format))
-              (autostart? (plist-ref vm #:autostart? default-autostart?))
-              (image-path (plist-ref vm
-                                     #:image-path
-                                     (string-append image-directory "/"
-                                                    domain-id ".raw"))))
-         (unless (string? tenant)
-           (error "VM #:username must be a string" vm))
-         (extend-service
-          result
-          libvirt-vm
-          (list
-           (libvirt-vm-domain-configuration
-            (name domain-id)
-            (memory memory)
-            (image-path image-path)
-            (disk-format disk-format)
-            (vnc-socket-user tenant)
-            (vcpu vcpu)
-            (bridge (format #f "vbr-~a" ip-suffix))
-            (autostart? autostart?))))))
+       (extend-service
+        result
+        libvirt-vm
+        (list
+         (tenant-vm-libvirt-domain vm
+                                   #:default-memory default-memory
+                                   #:default-vcpu default-vcpu
+                                   #:default-disk-format default-disk-format
+                                   #:default-autostart? default-autostart?
+                                   #:image-directory image-directory))))
      os-with-networks
      vms)))
 
