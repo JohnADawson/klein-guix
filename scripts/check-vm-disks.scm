@@ -97,47 +97,41 @@
     (and variable (variable-ref variable))))
 
 (define (read-passwd-entry username)
-  (call-with-input-file "/etc/passwd"
-    (lambda (port)
-      (let loop ((line (read-line port)))
-        (cond
-         ((eof-object? line) #f)
-         (else
-          (let ((fields (string-split line #\:)))
-            (if (and (= (length fields) 7)
-                     (string=? (list-ref fields 0) username))
-                `((name . ,(list-ref fields 0))
-                  (uid . ,(string->number (list-ref fields 2)))
-                  (gid . ,(string->number (list-ref fields 3)))
-                  (home . ,(list-ref fields 5))
-                  (shell . ,(list-ref fields 6)))
-                (loop (read-line port))))))))))
+  (catch 'system-error
+    (lambda ()
+      (let ((entry (getpwnam username)))
+        `((name . ,(passwd:name entry))
+          (uid . ,(passwd:uid entry))
+          (gid . ,(passwd:gid entry))
+          (home . ,(passwd:dir entry))
+          (shell . ,(passwd:shell entry)))))
+    (lambda _
+      #f)))
 
-(define (read-group-entry-by-gid gid)
-  (call-with-input-file "/etc/group"
-    (lambda (port)
-      (let loop ((line (read-line port)))
-        (cond
-         ((eof-object? line) #f)
-         (else
-          (let* ((fields (string-split line #\:))
-                 (entry-gid (and (= (length fields) 4)
-                                 (string->number (list-ref fields 2)))))
-            (if (and entry-gid (= entry-gid gid))
-                `((name . ,(list-ref fields 0))
-                  (gid . ,entry-gid))
-                (loop (read-line port))))))))))
+(define (read-group-entry-by-name name)
+  (catch 'system-error
+    (lambda ()
+      (let ((entry (getgrnam name)))
+        `((name . ,(group:name entry))
+          (gid . ,(group:gid entry)))))
+    (lambda _
+      #f)))
 
 (define (expected-owner vm)
-  (let* ((username (plist-ref vm #:username))
-         (passwd-entry (and username (read-passwd-entry username))))
+  (let* ((domain-config (vm-domain-configuration vm))
+         (dac-owner (libvirt-vm-domain-configuration-dac-owner domain-config))
+         (username (assoc-ref dac-owner 'user))
+         (group-name (assoc-ref dac-owner 'group))
+         (passwd-entry (and username (read-passwd-entry username)))
+         (group-entry (and group-name (read-group-entry-by-name group-name))))
     (and passwd-entry
-         (let* ((gid (assoc-ref passwd-entry 'gid))
-                (group-entry (read-group-entry-by-gid gid)))
-           `((user . ,(assoc-ref passwd-entry 'name))
+         (let ((gid (if group-entry
+                        (assoc-ref group-entry 'gid)
+                        (assoc-ref passwd-entry 'gid))))
+           `((user . ,username)
              (uid . ,(assoc-ref passwd-entry 'uid))
-             (group . ,(if group-entry
-                           (assoc-ref group-entry 'name)
+             (group . ,(if group-name
+                           group-name
                            (number->string gid)))
              (gid . ,gid))))))
 

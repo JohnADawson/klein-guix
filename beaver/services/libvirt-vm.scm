@@ -23,6 +23,7 @@
             libvirt-vm-domain-configuration-domain-type
             libvirt-vm-domain-configuration-disk-format
             libvirt-vm-domain-configuration-autostart?
+            libvirt-vm-domain-configuration-dac-owner
             libvirt-vm-configuration
             libvirt-vm-configuration?
             libvirt-vm-configuration-vms
@@ -151,6 +152,12 @@
              mac-address))
     mac-address))
 
+(define (libvirt-vm-domain-configuration-dac-owner vm)
+  "Return the DAC user/group pair implied by VM's static libvirt seclabel."
+  (let ((user (libvirt-vm-domain-configuration-vnc-socket-user vm)))
+    `((user . ,user)
+      (group . ,user))))
+
 (define (libvirt-vm->xml vm)
   (let* ((name (xml-escape (libvirt-vm-domain-configuration-name vm)))
          (memory (number->string (libvirt-vm-domain-configuration-memory vm)))
@@ -159,6 +166,7 @@
          (bridge (xml-escape (libvirt-vm-domain-configuration-bridge vm)))
          (vnc-socket-user
           (xml-escape (libvirt-vm-domain-configuration-vnc-socket-user vm)))
+         (dac-owner (libvirt-vm-domain-configuration-dac-owner vm))
          (mac-address (xml-escape (validate-libvirt-vm-domain vm)))
          (domain-type (xml-escape
                        (domain-type->string
@@ -183,7 +191,8 @@
      "  <on_reboot>restart</on_reboot>\n"
      "  <on_crash>destroy</on_crash>\n"
      "  <seclabel type='static' model='dac' relabel='yes'>\n"
-     "    <label>" vnc-socket-user ":" vnc-socket-user "</label>\n"
+     "    <label>" (xml-escape (assoc-ref dac-owner 'user))
+     ":" (xml-escape (assoc-ref dac-owner 'group)) "</label>\n"
      "  </seclabel>\n"
      "  <devices>\n"
      "    <emulator>/run/current-system/profile/bin/qemu-system-x86_64</emulator>\n"
