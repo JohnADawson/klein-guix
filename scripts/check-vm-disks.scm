@@ -1,11 +1,6 @@
 #!/usr/bin/env -S guile -s
 !#
 
-(let* ((script-file (or (current-filename) (car (command-line))))
-       (script-dir (dirname script-file))
-       (repo-root (dirname script-dir)))
-  (add-to-load-path repo-root))
-
 (use-modules (ice-9 ftw)
              (ice-9 format)
              (ice-9 match)
@@ -222,23 +217,10 @@
       (error "could not create temporary directory" path))
     path))
 
-(define (extra-load-paths)
-  (delete-duplicates
-   (filter (lambda (entry)
-             (and (string? entry)
-                  (string-prefix? "/" entry)
-                  (file-exists? entry)
-                  (not (string-prefix? "/gnu/store/" entry))))
-           %load-path)))
-
 (define (build-guix-system-image temp-os-path size)
-  (let* ((load-path-args
-          (append-map (lambda (entry) (list "-L" entry))
-                      (extra-load-paths)))
-         (output
+  (let* ((output
           (apply run-command/capture
                  (append (list "guix" "system" "image")
-                         load-path-args
                          (list (string-append "--image-type=mbr-qcow2-btrfs")
                                (string-append "--image-size=" size)
                                temp-os-path))))
