@@ -42,9 +42,9 @@
   (add-service qemu-guest-agent))\n")
 
 (define (usage port)
-  (format port "Usage: ~a <maximus.scm> [--template FILE] [--size SIZE] [--overwrite] [--create DOMAIN ...]~%"
+  (format port "Usage: ~a <maximus.scm> [--template FILE] [--size SIZE] [--overwrite] [--create DOMAIN ...] [--show-template DOMAIN]~%"
           (car (command-line)))
-  (format port "Check VM disks declared in MAXIMUS.SCM and optionally create missing ones.~%"))
+  (format port "Check VM disks declared in MAXIMUS.SCM, optionally create missing ones, or print the rendered default template for a VM.~%"))
 
 (define (string-prefix? prefix str)
   (let ((prefix-length (string-length prefix))
@@ -348,13 +348,23 @@
           (string=? (vm-domain-name candidate) domain))
         vms))
 
+(define (render-template-for-vm vm customers template-text)
+  (let* ((customer (lookup-customer customers (plist-ref vm #:username)))
+         (ssh-key (plist-ref customer #:ssh-key))
+         (ip-suffix (plist-ref vm #:ip-suffix))
+         (ip-hextet (ip-suffix->ipv6-hextet ip-suffix)))
+    (regexp-replace template-text
+                    `((ssh-key . ,ssh-key)
+                      (ip-suffix . ,ip-hextet)))))
+
 (define (parse-args argv)
   (let loop ((rest (cdr argv))
              (config-path #f)
              (template-path #f)
              (size %default-size)
              (overwrite? #f)
-             (create-domains '()))
+             (create-domains '())
+             (show-template-domain #f))
     (match rest
       (()
        (unless config-path
@@ -364,16 +374,27 @@
          (template-path . ,template-path)
          (size . ,size)
          (overwrite? . ,overwrite?)
-         (create-domains . ,(reverse create-domains))))
+         (create-domains . ,(reverse create-domains))
+         (show-template-domain . ,show-template-domain)))
       (("--help" . _)
        (usage (current-output-port))
        (exit 0))
       (("--template" value tail ...)
-       (loop tail config-path value size overwrite? create-domains))
+       (loop tail config-path value size overwrite? create-domains show-template-domain))
       (("--size" value tail ...)
-       (loop tail config-path template-path value overwrite? create-domains))
+       (loop tail config-path template-path value overwrite? create-domains show-template-domain))
       (("--overwrite" tail ...)
-       (loop tail config-path template-path size #t create-domains))
+       (loop tail config-path template-path size #t create-domains show-template-domain))
+      (("--show-template" value tail ...)
+       (if show-template-domain
+           (error "--show-template may only be provided once")
+           (loop tail
+                 config-path
+                 template-path
+                 size
+                 overwrite?
+                 create-domains
+                 value)))
       (("--create" tail ...)
        (let gather ((rest tail)
                     (domains '()))
@@ -386,7 +407,8 @@
                       template-path
                       size
                       overwrite?
-                      (append (reverse domains) create-domains))))
+                      (append (reverse domains) create-domains)
+                      show-template-domain)))
            (()
             (if (null? domains)
                 (error "--create expects at least one domain")
@@ -395,13 +417,14 @@
                       template-path
                       size
                       overwrite?
-                      (append (reverse domains) create-domains))))
+                      (append (reverse domains) create-domains)
+                      show-template-domain)))
            ((value more ...)
             (gather more (cons value domains))))))
       ((value tail ...)
        (if config-path
            (error "unexpected argument" value)
-           (loop tail value template-path size overwrite? create-domains))))))
+           (loop tail value template-path size overwrite? create-domains show-template-domain))))))
 
 (define (main argv)
   (let* ((options (parse-args argv))
@@ -410,6 +433,7 @@
          (size (assoc-ref options 'size))
          (overwrite? (assoc-ref options 'overwrite?))
          (create-domains (assoc-ref options 'create-domains))
+         (show-template-domain (assoc-ref options 'show-template-domain))
          (template-text (if template-path
                             (read-file template-path)
                             %default-template))
@@ -421,22 +445,27 @@
       (error "no %vms found in configuration" config-path))
     (unless (pair? customers)
       (error "no %customers found in configuration" config-path))
-    (let ((all-ok?
-           (if (null? create-domains)
-               (every identity
-                      (map (lambda (vm)
-                             (check-vm-disk vm program-name config-path))
-                           vms))
-               #t)))
-      (for-each
-       (lambda (domain)
-         (let ((vm (find-vm-by-domain vms domain)))
-           (unless vm
-             (error "unknown VM domain" domain))
-           (create-vm-disk! vm customers template-text size overwrite?)))
-       create-domains)
-      (if (and all-ok? (null? create-domains))
-          (format #t "All VM disks exist with the expected ownership and mode.~%")))))
+    (if show-template-domain
+        (let ((vm (find-vm-by-domain vms show-template-domain)))
+          (unless vm
+            (error "unknown VM domain" show-template-domain))
+          (display (render-template-for-vm vm customers %default-template)))
+        (let ((all-ok?
+               (if (null? create-domains)
+                   (every identity
+                          (map (lambda (vm)
+                                 (check-vm-disk vm program-name config-path))
+                               vms))
+                   #t)))
+          (for-each
+           (lambda (domain)
+             (let ((vm (find-vm-by-domain vms domain)))
+               (unless vm
+                 (error "unknown VM domain" domain))
+               (create-vm-disk! vm customers template-text size overwrite?)))
+           create-domains)
+          (if (and all-ok? (null? create-domains))
+              (format #t "All VM disks exist with the expected ownership and mode.~%"))))))
 
 (define (invoked-as-script?)
   (let ((argv (command-line)))
