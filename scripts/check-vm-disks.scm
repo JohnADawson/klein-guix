@@ -313,13 +313,7 @@
          (path (expected-image-path vm))
          (format-name (expected-disk-format vm))
          (owner (expected-owner vm))
-         (customer (lookup-customer customers (plist-ref vm #:username)))
-         (ssh-key (plist-ref customer #:ssh-key))
-         (ip-suffix (plist-ref vm #:ip-suffix))
-         (rendered-os
-          (regexp-replace template-text
-                          `((ssh-key . ,ssh-key)
-                            (ip-suffix . ,ip-suffix))))
+         (rendered-os (render-template-for-vm vm customers template-text))
          (temp-dir (make-temp-directory))
          (temp-os-path (string-append temp-dir "/" domain ".scm")))
     (when (file-exists? path)
