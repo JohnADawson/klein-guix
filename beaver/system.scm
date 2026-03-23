@@ -732,6 +732,11 @@ an API misuse and raises an error."
   (let* ((os* (-> os
                   (libvirt-tenant-services)
                   (libvirt-dynamic-ownership)
+                  (os/setuid (file-append guix-hosting-tui "/bin/guix-hosting-action")
+                             #:setuid? #f
+                             #:setgid? #t
+                             #:group "libvirt"
+                             #:target "guix-hosting-action")
                   (add-service libvirt-vm) ;; Added empty so it can be extended below
                   ))
          (tenants (tenant-names customers vms))
