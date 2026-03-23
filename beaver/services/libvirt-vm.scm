@@ -187,9 +187,9 @@
      "    <acpi/>\n"
      "    <apic/>\n"
      "  </features>\n"
-     "  <on_poweroff>destroy</on_poweroff>\n"
+     "  <on_poweroff>preserve</on_poweroff>\n"
      "  <on_reboot>restart</on_reboot>\n"
-     "  <on_crash>destroy</on_crash>\n"
+     "  <on_crash>preserve</on_crash>\n"
      "  <seclabel type='static' model='dac' relabel='yes'>\n"
      "    <label>" (xml-escape (assoc-ref dac-owner 'user))
      ":" (xml-escape (assoc-ref dac-owner 'group)) "</label>\n"
