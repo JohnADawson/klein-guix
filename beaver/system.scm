@@ -14,6 +14,7 @@
   #:use-module (gnu services shepherd)
   #:use-module (gnu services ssh)
   #:use-module (gnu services networking)
+  #:use-module (gnu services virtualization)
   #:use-module (beaver services libvirt-vm)
   #:use-module (beaver services ndppd)
   #:use-module (gnu services telephony)
@@ -669,14 +670,14 @@ non-integer #:ip-suffix."
 
 (define (libvirt-dynamic-ownership os)
   "Return a copy of OS with libvirt's QEMU driver configured to honor
-per-domain DAC ownership.
+per-domain Discretionary Access Control (DAC) ownership.
 
-This is required because tenant VM definitions install a static DAC seclabel in
-their libvirt XML.  With `dynamic_ownership = 1', libvirt/QEMU relabels the VM
+Tenant VM definitions install a static DAC seclabel in their libvirt XML.
+With `dynamic_ownership = 1', libvirt/QEMU changes onwnership of the VM
 resources it creates, including the auto-generated VNC Unix socket, to the
-tenant user and group named in that seclabel.  That lets each tenant access its
-own VNC socket without any activation-time chmod/chown fixups, while keeping
-other tenants out."
+tenant user and group named in that seclabel.  That lets each tenant access
+their own VNC socket without any activation-time chmod/chown fixups, while
+keeping other tenants out."
   (extend-service
    os
    etc
@@ -684,6 +685,27 @@ other tenants out."
       ,(plain-file
         "qemu.conf"
         "dynamic_ownership = 1\nvnc_auto_unix_socket = 1\n")))))
+
+(define (libvirt-tenant-services os)
+  "Return a copy of OS with libvirt and virtlog added for the tenant wrapper
+model.
+
+The setgid wrapper enforces per-user domain ownership based on the real UID of
+the caller, so libvirt's UNIX socket authorization is intentionally kept at
+plain UNIX permissions without polkit in the middle.  The R/W socket remains
+group-writable only to the `libvirt' group, which the setgid wrapper adopts
+immediately before invoking virsh."
+  (assert-missing-service os libvirt)
+  (assert-missing-service os virtlog)
+  (-> os
+      (add-service libvirt
+                   (auth-unix-ro "none")
+                   (auth-unix-rw "none")
+                   (unix-sock-group "libvirt")
+                   (unix-sock-ro-perms "0777")
+                   (unix-sock-rw-perms "0770")
+                   (access-drivers '()))
+      (add-service virtlog)))
 
 (define* (os/tenant-vms os customers vms
                         #:key
@@ -702,10 +724,16 @@ at least #:username, #:ip-suffix and numeric #:id.  The tenant SSH user / group
 namespace comes directly from VM #:username.  The libvirt domain name is
 USERNAME concatenated with the numeric ID suffix.  Network bridges are keyed by
 VM #:ip-suffix, so VMs sharing a suffix share the same bridge even if they
-belong to different tenants."
+belong to different tenants.
+
+This function owns the libvirt/virtlog service setup for tenant hosting.  The
+caller must not add `libvirt' or `virtlog' separately; doing so is treated as
+an API misuse and raises an error."
   (let* ((os* (-> os
-                  (add-service libvirt-vm)
-                  (libvirt-dynamic-ownership)))
+                  (libvirt-tenant-services)
+                  (libvirt-dynamic-ownership)
+                  (add-service libvirt-vm) ;; Added empty so it can be extended below
+                  ))
          (tenants (tenant-names customers vms))
          (suffixes (network-suffixes vms))
          (os-with-tenants

@@ -1,7 +1,9 @@
 (define-module (beaver functional-services)
    #:use-module (gnu system)
    #:use-module (gnu services)
+   #:use-module (srfi srfi-1)
    #:export (add-service extend-service modify-service remove-service
+                         assert-missing-service
                          service-configuration))
 
 (define syntax->string (compose symbol->string syntax->datum))
@@ -142,4 +144,18 @@ service"
                  (services
                   (modify-services (operating-system-user-services x)
                     (delete service-type)))))
+             os)))])))
+
+(define-syntax assert-missing-service
+  (lambda (stx)
+    (syntax-case stx ()
+      [(_ os service-name)
+       (with-syntax
+        ([service-type (service-type stx #'service-name)])
+        #'(begin
+            ((lambda (x)
+               (when (find (lambda (service)
+                             (eq? (service-kind service) service-type))
+                           (operating-system-user-services x))
+                 (error 'service-name "service must not already be present")))
              os)))])))
