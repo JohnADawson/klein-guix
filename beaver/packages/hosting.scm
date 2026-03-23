@@ -1,5 +1,6 @@
 (define-module (beaver packages hosting)
   #:use-module (guix build-system go)
+  #:use-module (guix git-download)
   #:use-module (guix gexp)
   #:use-module (guix packages)
   #:use-module ((guix licenses) #:prefix license:)
@@ -9,20 +10,22 @@
   #:use-module (gnu packages ssh)
   #:use-module (gnu packages virtualization))
 
+(define %guix-hosting-tui-commit
+  "77b390ec11669476d563e974c0e2fcec0c98e83f")
+
 (define-public guix-hosting-tui
   (package
     (name "guix-hosting-tui")
-    (version "0.1.0")
+    (version (git-version "0.1.0" "1" %guix-hosting-tui-commit))
     (source
-     (local-file "/tmp/vibe/guix-hosting-tui0"
-                 "guix-hosting-tui-source"
-                 #:recursive? #t
-                 #:select?
-                 (lambda (file stat)
-                   (and (not (string-contains file "/.git/"))
-                        (not (string-suffix? "/.git" file))
-                        (not (string-suffix? "/toto" file))
-                        (not (string-suffix? "/.dir-locals.el" file))))))
+     (origin
+       (method git-fetch)
+       (uri (git-reference
+             (url "https://gitlab.com/edouardklein/guix-hosting-tui.git")
+             (commit %guix-hosting-tui-commit)))
+       (sha256
+        (base32 "1dfgf3rqirlp51j5f5sqp3n6nw1a1b432wrlmk1y21m73kd0m6h5"))
+       (file-name (git-file-name name version))))
     (build-system go-build-system)
     (arguments
      (list
