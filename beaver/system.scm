@@ -694,6 +694,7 @@ immediately before invoking virsh."
   (assert-missing-service os virtlog)
   (-> os
       (add-service libvirt
+                   (requirement '(dbus-system))  ;; FIXME.1 Isn't this the default ? Is it necessary to specify it here ?
                    (auth-unix-ro "none")
                    (auth-unix-rw "none")
                    (unix-sock-group "libvirt")
@@ -1298,6 +1299,7 @@ same L2 segment regardless of tenant ownership."
                      ":" (u8->hex b3) ":" (u8->hex b4) ":" (u8->hex b5))))
 
   (let* ((bridge-name (format #f "vbr-~a" ip-suffix))
+         (stable-mac (name->stable-local-mac bridge-name))
          (bridge-provision
           (string->symbol (format #f "vbridge-~a" ip-suffix)))
          (proxy
@@ -1332,34 +1334,12 @@ same L2 segment regardless of tenant ownership."
                               '(("net.ipv6.conf.all.forwarding" . "1")
                                 ("net.ipv6.conf.default.forwarding" . "1")))))
         (extend-service
-         static-networking
-         (list (static-networking
-                (provision (list bridge-provision))
-                (links
-                 (list (network-link
-                        (name bridge-name)
-                        (type 'bridge)
-                        (arguments '()))
-                       ;; The network-link 'mac-address field only accepts
-                       ;; literals at macro expansion time.  Apply the
-                       ;; deterministic MAC through link-set arguments instead.
-                       (network-link
-                        (name bridge-name)
-                        ;; Seed from the concrete bridge interface name so the
-                        ;; MAC is stable per link and independent of port churn.
-                        (arguments `((address . ,(name->stable-local-mac bridge-name)))))))
-                (addresses
-                 (list (network-address
-                        (device bridge-name)
-                        (value "fe80::1/64"))))
-                ;; Route tenant /80 to its bridge so longest-prefix match
-                ;; wins over the uplink /64 connected route.
-                (routes
-                 (list (network-route
-                        (destination ipv6-range)
-                        (device bridge-name)
-                        (ipv6? #t)
-                        (scope 'link))))))))))
+         ndppd-vbridge
+         (list (ndppd-vbridge-configuration
+                (provision bridge-provision)
+                (bridge-name bridge-name)
+                (mac-address stable-mac)
+                (ipv6-range ipv6-range)))))))
 
 (define* (join-the-tilde-club os #:key
                               (users #f)

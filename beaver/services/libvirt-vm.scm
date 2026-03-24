@@ -3,6 +3,8 @@
 
 (define-module (beaver services libvirt-vm)
   #:use-module (gnu services)
+  #:use-module (gnu services shepherd)
+  #:use-module (gnu packages base)
   #:use-module (gnu packages virtualization)
   #:use-module (guix gexp)
   #:use-module (guix records)
@@ -54,7 +56,7 @@
   (disk-format  libvirt-vm-domain-configuration-disk-format
                 (default "qcow2"))
   (autostart?   libvirt-vm-domain-configuration-autostart?
-                (default #f)))
+                (default #f)))          ; Shepherd auto-start, not libvirt XML autostart
 
 (define-record-type* <libvirt-vm-configuration>
   libvirt-vm-configuration make-libvirt-vm-configuration
@@ -106,6 +108,18 @@
      value)
     (other
      (error "invalid libvirt VM domain type, expected symbol or string" other))))
+
+(define (bridge->service-provision bridge)
+  (if (string-prefix? "vbr-" bridge)
+      (string->symbol
+       (string-append "vbridge-"
+                      (substring bridge (string-length "vbr-"))))
+      (error "cannot derive bridge service provision from bridge name" bridge)))
+
+(define (vm->service-provision vm)
+  (string->symbol
+   (string-append "vm-"
+                  (libvirt-vm-domain-configuration-name vm))))
 
 (define (assert-unique-vm-names vms)
   (fold (lambda (vm names)
@@ -232,40 +246,245 @@
      "</domain>\n")))
 
 (define (libvirt-vm-etc-files config)
-  (define base-etc-files
-    `(("libvirt/secrets"
-       ,(computed-file
-         "libvirt-secrets"
-         #~(mkdir #$output)))
-      ("libvirt/nwfilter"
-       ,(file-append libvirt "/etc/libvirt/nwfilter"))))
   (let ((vms (libvirt-vm-configuration-vms config)))
     (assert-unique-vm-names vms)
-    (append base-etc-files
-            (append-map
-             (lambda (vm)
-               (let* ((name (libvirt-vm-domain-configuration-name vm))
-                      (xml-file-name (string-append name ".xml"))
-                      (xml-source
-                       (plain-file xml-file-name
-                                   (libvirt-vm->xml vm)))
-                      (xml-entry
-                       `(,(string-append "libvirt/qemu/" xml-file-name)
-                         ,xml-source)))
-                 (if (libvirt-vm-domain-configuration-autostart? vm)
-                     (cons xml-entry
-                           (list
-                            `(,(string-append "libvirt/qemu/autostart/" xml-file-name)
-                              ,xml-source)))
-                     (list xml-entry))))
-             vms))))
+    (append
+     ;; Libvirt's own activation snippet expects these directories to already
+     ;; exist under /etc/libvirt, and in Guix system VMs /etc/libvirt itself is
+     ;; a store-backed tree.  Creating placeholder files here ensures that
+     ;; /etc/libvirt/qemu/networks and /etc/libvirt/secrets exist without
+     ;; relying on a later mutable activation step that would fail against the
+     ;; store-backed symlink.
+     `(("libvirt/qemu/networks/.keep"
+        ,(plain-file "libvirt-qemu-networks.keep" ""))
+       ("libvirt/nwfilter/.keep"
+        ,(plain-file "libvirt-nwfilter.keep" ""))
+       ("libvirt/secrets/.keep"
+        ,(plain-file "libvirt-secrets.keep" "")))
+     (map (lambda (vm)
+            (let ((name (libvirt-vm-domain-configuration-name vm)))
+              (list (string-append "libvirt/qemu/" name ".xml")
+                    (plain-file (string-append name ".xml")
+                                (libvirt-vm->xml vm)))))
+          vms))))
+
+(define (libvirt-vm-status-action vm provision requirement documentation)
+  (let ((domain-name (libvirt-vm-domain-configuration-name vm))
+        (virsh (file-append libvirt "/bin/virsh"))
+        (timeout (file-append coreutils "/bin/timeout")))
+    (shepherd-action
+     (name 'status)
+     (documentation "Query libvirt for the current VM state.")
+     (procedure
+      #~(lambda (_)
+          (setenv "LC_ALL" "C")
+          (setenv "LANG" "C")
+
+          (define (libvirt-ready?)
+            (zero? (system* #$timeout "3"
+                            #$virsh "-c" "qemu:///system"
+                            "--readonly" "list" "--all" "--name")))
+
+          (define (domstate)
+            (let* ((port (open-pipe* OPEN_READ #$timeout "3"
+                                     #$virsh "-c" "qemu:///system"
+                                     "--readonly" "domstate" #$domain-name))
+                   (output (get-string-all port))
+                   (status (close-pipe port)))
+              (if (zero? status)
+                  (string-trim-both output)
+                  "unreachable")))
+
+          (define (running-state? state)
+            (member state
+                    '("running" "blocked" "paused" "in shutdown" "pmsuspended")))
+
+          (let* ((state (if (libvirt-ready?) (domstate) "unreachable"))
+                 (running? (running-state? state)))
+            (list 'service
+                  '(version 0)
+                  (list 'provides '#$provision)
+                  (list 'requires '#$requirement)
+                  '(respawn? #f)
+                  (list 'docstring #$documentation)
+                  '(enabled? #t)
+                  (list 'running (if running? state #f))
+                  '(conflicts ())
+                  '(last-respawns ())
+                  '(status-changes ())
+                  '(startup-failures ())
+                  (list 'status (if running? 'running 'stopped))
+                  '(one-shot? #f)
+                  '(transient? #f)
+                  '(respawn-limit #f)
+                  '(respawn-delay #f))))))))
+
+(define (libvirt-vm-custom-actions vm)
+  (let ((domain-name (libvirt-vm-domain-configuration-name vm))
+        (virsh (file-append libvirt "/bin/virsh"))
+        (timeout (file-append coreutils "/bin/timeout")))
+    (list
+     (libvirt-vm-status-action
+      vm
+      (list (vm->service-provision vm))
+      (list 'libvirtd
+            (bridge->service-provision
+             (libvirt-vm-domain-configuration-bridge vm)))
+      (format #f "Manage the libvirt domain ~a." domain-name))
+     (shepherd-action
+      (name 'reboot)
+      (documentation "Ask the guest to reboot via libvirt.")
+      (procedure
+       #~(lambda (_)
+           (setenv "LC_ALL" "C")
+           (setenv "LANG" "C")
+           (zero? (system* #$timeout "10"
+                           #$virsh "-c" "qemu:///system"
+                           "reboot" #$domain-name)))))
+     (shepherd-action
+      (name 'reset)
+      (documentation "Force a virtual hardware reset via libvirt.")
+      (procedure
+       #~(lambda (_)
+           (setenv "LC_ALL" "C")
+           (setenv "LANG" "C")
+           (zero? (system* #$timeout "10"
+                           #$virsh "-c" "qemu:///system"
+                           "reset" #$domain-name))))))))
+
+(define (libvirt-vm-shepherd-service vm)
+  (let* ((domain-name (libvirt-vm-domain-configuration-name vm))
+         (bridge (libvirt-vm-domain-configuration-bridge vm))
+         (provision (vm->service-provision vm))
+         (requirement (list 'libvirtd (bridge->service-provision bridge)))
+         (documentation (format #f "Manage the libvirt domain ~a." domain-name))
+         (virsh (file-append libvirt "/bin/virsh")))
+    (shepherd-service
+     (documentation documentation)
+     (provision (list provision))
+     (requirement requirement)
+     (auto-start? (libvirt-vm-domain-configuration-autostart? vm))
+     (respawn? #f)
+     (modules
+      '((shepherd service)
+        ((guix build utils) #:hide (delete))
+        (guix build syscalls)
+        (ice-9 popen)
+        (ice-9 textual-ports)
+        (srfi srfi-13)))
+     (start
+      #~(lambda _
+          (setenv "LC_ALL" "C")
+          (setenv "LANG" "C")
+
+          (define timeout-bin #$(file-append coreutils "/bin/timeout"))
+          (define libvirt-wait-seconds 30)
+
+          (define (libvirt-ready?)
+            (zero? (system* timeout-bin "3"
+                            #$virsh "-c" "qemu:///system"
+                            "--readonly" "list" "--all" "--name")))
+
+          (define (wait-for-libvirt)
+            (let loop ((remaining libvirt-wait-seconds))
+              (cond
+               ((libvirt-ready?) #t)
+               ((zero? remaining)
+                (error "libvirt did not become ready in time" #$domain-name))
+               (else
+                (sleep 1)
+                (loop (- remaining 1))))))
+
+          (define (domstate)
+            (let* ((port (open-pipe* OPEN_READ timeout-bin "3"
+                                     #$virsh "-c" "qemu:///system"
+                                     "--readonly" "domstate" #$domain-name))
+                   (output (get-string-all port))
+                   (status (close-pipe port)))
+              (and (zero? status)
+                   (string-trim-both output))))
+
+          (define (running-state? state)
+            (member state
+                    '("running" "blocked" "paused" "in shutdown" "pmsuspended")))
+
+          (wait-for-libvirt)
+
+          (let ((state (domstate)))
+            (unless (running-state? state)
+              (invoke timeout-bin "20"
+                      #$virsh "-c" "qemu:///system" "start" #$domain-name))
+            #$domain-name)))
+     (stop
+      #~(lambda (_)
+          (setenv "LC_ALL" "C")
+          (setenv "LANG" "C")
+
+          (define timeout-bin #$(file-append coreutils "/bin/timeout"))
+          (define libvirt-wait-seconds 30)
+          (define shutdown-wait-seconds 30)
+
+          (define (libvirt-ready?)
+            (zero? (system* timeout-bin "3"
+                            #$virsh "-c" "qemu:///system"
+                            "--readonly" "list" "--all" "--name")))
+
+          (define (wait-for-libvirt)
+            (let loop ((remaining libvirt-wait-seconds))
+              (cond
+               ((libvirt-ready?) #t)
+               ((zero? remaining) #f)
+               (else
+                (sleep 1)
+                (loop (- remaining 1))))))
+
+          (define (domstate)
+            (let* ((port (open-pipe* OPEN_READ timeout-bin "3"
+                                     #$virsh "-c" "qemu:///system"
+                                     "--readonly" "domstate" #$domain-name))
+                   (output (get-string-all port))
+                   (status (close-pipe port)))
+              (if (zero? status)
+                  (string-trim-both output)
+                  "undefined")))
+
+          (define (running-state? state)
+            (member state
+                    '("running" "blocked" "paused" "in shutdown" "pmsuspended")))
+
+          (when (wait-for-libvirt)
+            (let ((state (domstate)))
+              (when (running-state? state)
+                (invoke timeout-bin "20"
+                        #$virsh "-c" "qemu:///system" "shutdown" #$domain-name)
+                (let loop ((remaining shutdown-wait-seconds))
+                  (let ((current (domstate)))
+                    (cond
+                     ((not (running-state? current))
+                      #t)
+                     ((zero? remaining)
+                      (invoke timeout-bin "20"
+                              #$virsh "-c" "qemu:///system" "destroy"
+                              #$domain-name))
+                     (else
+                      (sleep 1)
+                      (loop (- remaining 1)))))))))
+          #f))
+     (actions (libvirt-vm-custom-actions vm)))))
+
+(define (libvirt-vm-shepherd-services config)
+  (let ((vms (libvirt-vm-configuration-vms config)))
+    (assert-unique-vm-names vms)
+    (map libvirt-vm-shepherd-service vms)))
 
 (define libvirt-vm-service-type
   (service-type
-  (name 'libvirt-vm)
+   (name 'libvirt-vm)
    (extensions
     (list (service-extension etc-service-type
-                             libvirt-vm-etc-files)))
+                             libvirt-vm-etc-files)
+          (service-extension shepherd-root-service-type
+                             libvirt-vm-shepherd-services)))
    (compose concatenate)
    (extend (lambda (config additional-vms)
              (libvirt-vm-configuration
@@ -273,9 +492,9 @@
               (vms (append (libvirt-vm-configuration-vms config)
                            additional-vms)))))
    (default-value (libvirt-vm-configuration))
-   (description "Install declarative libvirt domain definitions in
-@file{/etc/libvirt/qemu}.  When @code{autostart?} is true, install the matching
-entry in @file{/etc/libvirt/qemu/autostart}.  Extend this service with
-additional @code{libvirt-vm-domain-configuration} records provided as
-lists.  Also install declarative @file{/etc/libvirt/secrets} and
-@file{/etc/libvirt/nwfilter}.")))
+   (description "Install declarative libvirt domain definitions under
+@file{/etc/libvirt/qemu} and register a matching Shepherd service for each
+domain.  The Shepherd service owns VM auto-start and shutdown behavior; the
+libvirt XML itself remains persistent but is not installed in
+@file{/etc/libvirt/qemu/autostart}.  Extend this service with additional
+@code{libvirt-vm-domain-configuration} records provided as lists.")))
