@@ -498,11 +498,10 @@ with the given key file names or file-like objects as SSH public keys."
                            keyfile)))
             keys))))
 
-(define* (ssh-gh-user os user #:key keys (profile-packages '()) (forced-command #f))
+(define* (ssh-gh-user os user #:key keys)
   "Return a copy of OS edited so USER can authenticate with SSH public keys and
-only establish local tunnels to remote Unix sockets.  The account has no shell,
-no SFTP, no remote commands, no agent forwarding, and no X11.  When
-FORCED-COMMAND is set, sshd always runs it for interactive sessions."
+only establish local tunnels to remote Unix sockets.  The account's login
+shell is guix-hosting-tui, with no SFTP, no agent forwarding, and no X11."
   (-> os
       (groups user)
       (users
@@ -513,11 +512,7 @@ FORCED-COMMAND is set, sshd always runs it for interactive sessions."
         ;; need access to /dev/kvm when the generated domain type is 'kvm'.
         (supplementary-groups '("kvm"))
         (home-directory "/var/empty")
-        (shell (file-append shadow "/sbin/nologin"))))
-      ((lambda (result)
-         (if (null? profile-packages)
-             result
-             (apply packages result profile-packages))))
+        (shell (file-append guix-hosting-tui "/bin/guix-hosting-tui"))))
       (extend-service
        openssh
        (map (lambda (keyfile)
@@ -527,8 +522,11 @@ FORCED-COMMAND is set, sshd always runs it for interactive sessions."
             keys))
       (modify-service
        openssh
+       config =>
        (extra-content
-        (string-append "
+        (string-append
+         (openssh-configuration-extra-content config)
+         "
 Match User " user "
     PasswordAuthentication no
     AllowAgentForwarding no
@@ -536,15 +534,12 @@ Match User " user "
     AllowStreamLocalForwarding local
     GatewayPorts no
     PermitListen none
-    PermitOpen none
     PermitTunnel no
     PermitUserRC no
     PermitTTY yes
     X11Forwarding no
     Subsystem sftp /dev/null
-" (if forced-command
-       (string-append "    ForceCommand " forced-command "\n")
-       ""))))))
+")))))
 
 (define (plist-value plist key)
   (let loop ((rest plist))
@@ -751,8 +746,6 @@ an API misuse and raises an error."
                (ssh-gh-user
                 result
                 name
-                #:profile-packages (list guix-hosting-tui)
-                #:forced-command "/run/current-system/profile/bin/guix-hosting-tui"
                 #:keys (list
                         (plain-file (string-append name ".pub")
                                     ssh-key)))))
@@ -1210,9 +1203,13 @@ used to access git repositories on the os through ssh."
                     #:owner "git"
                     #:group "users")
         (modify-service openssh
+         config =>
          (password-authentication? #f)
          (allow-empty-passwords? #t)
-         (extra-content "
+         (extra-content
+          (string-append
+           (openssh-configuration-extra-content config)
+           "
 Match User git
     PasswordAuthentication yes
     AuthenticationMethods none
@@ -1225,7 +1222,7 @@ Match User git
     PermitTTY no
     X11Forwarding no
     Subsystem sftp /dev/null
-"))))
+")))))
 
 (define (os/hostname os name)
     "Return a copy of OS (an operating-system) edited in such a way that its
