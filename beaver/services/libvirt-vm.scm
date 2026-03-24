@@ -187,7 +187,8 @@
      "    <acpi/>\n"
      "    <apic/>\n"
      "  </features>\n"
-     "  <on_poweroff>preserve</on_poweroff>\n"
+     ;; QEMU/KVM only supports 'destroy' and 'restart' for on_poweroff/on_reboot.
+     "  <on_poweroff>destroy</on_poweroff>\n"
      "  <on_reboot>restart</on_reboot>\n"
      "  <on_crash>preserve</on_crash>\n"
      "  <seclabel type='static' model='dac' relabel='yes'>\n"
