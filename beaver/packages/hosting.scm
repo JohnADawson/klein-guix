@@ -53,7 +53,8 @@
      (list `("go-github-com-charmbracelet-bubbletea" ,go-github-com-charmbracelet-bubbletea)
            `("go-github-com-charmbracelet-bubbles" ,go-github-com-charmbracelet-bubbles)
            `("go-github-com-charmbracelet-lipgloss" ,go-github-com-charmbracelet-lipgloss)
-           `("go-golang-org-x-crypto" ,go-golang-org-x-crypto)))
+           `("go-golang-org-x-crypto" ,go-golang-org-x-crypto)
+           `("go-mvdan-cc-sh-v3" ,go-mvdan-cc-sh-v3)))
     (inputs
      (list `("iproute" ,iproute)
            `("libvirt" ,libvirt)

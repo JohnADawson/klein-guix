@@ -498,7 +498,8 @@ with the given key file names or file-like objects as SSH public keys."
                            keyfile)))
             keys))))
 
-(define* (ssh-gh-user os user #:key keys)
+(define* (ssh-gh-user os user #:key keys
+                      (guix-hosting-tui-package guix-hosting-tui))
   "Return a copy of OS edited so USER can authenticate with SSH public keys and
 only establish local tunnels to remote Unix sockets.  The account's login
 shell is guix-hosting-tui, with no SFTP, no agent forwarding, and no X11."
@@ -512,7 +513,8 @@ shell is guix-hosting-tui, with no SFTP, no agent forwarding, and no X11."
         ;; need access to /dev/kvm when the generated domain type is 'kvm'.
         (supplementary-groups '("kvm"))
         (home-directory "/var/empty")
-        (shell (file-append guix-hosting-tui "/bin/guix-hosting-tui"))))
+        (shell (file-append guix-hosting-tui-package
+                            "/bin/guix-hosting-tui"))))
       (extend-service
        openssh
        (map (lambda (keyfile)
@@ -593,6 +595,7 @@ Match User " user "
                                    (default-memory 16384)
                                    (default-vcpu 8)
                                    (default-disk-format "raw")
+                                   (default-domain-type 'kvm)
                                    (default-autostart? #t)
                                    (image-directory "/var/lib/libvirt/images"))
   (let* ((tenant (plist-ref vm #:username))
@@ -603,6 +606,7 @@ Match User " user "
          (disk-format (tenant-vm-disk-format vm
                                              #:default-disk-format
                                              default-disk-format))
+         (domain-type (plist-ref vm #:domain-type default-domain-type))
          (autostart? (plist-ref vm #:autostart? default-autostart?))
          (image-path (tenant-vm-image-path vm
                                            #:image-directory image-directory)))
@@ -614,6 +618,7 @@ Match User " user "
      (image-path image-path)
      (disk-format disk-format)
      (vnc-socket-user tenant)
+     (domain-type domain-type)
      (vcpu vcpu)
      (bridge (format #f "vbr-~a" ip-suffix))
      (autostart? autostart?))))
@@ -711,7 +716,9 @@ immediately before invoking virsh."
                         (default-memory 16384)
                         (default-vcpu 8)
                         (default-disk-format "raw")
-                        (default-autostart? #t))
+                        (default-domain-type 'kvm)
+                        (default-autostart? #t)
+                        (guix-hosting-tui-package guix-hosting-tui))
   "Attach tenant-backed libvirt VMs to OS using authoritative CUSTOMER and VM
 plists.
 
@@ -728,7 +735,8 @@ an API misuse and raises an error."
   (let* ((os* (-> os
                   (libvirt-tenant-services)
                   (libvirt-dynamic-ownership)
-                  (os/setuid (file-append guix-hosting-tui "/bin/guix-hosting-action")
+                  (os/setuid (file-append guix-hosting-tui-package
+                                          "/bin/guix-hosting-action")
                              #:setuid? #f
                              #:setgid? #t
                              #:group "libvirt"
@@ -747,6 +755,7 @@ an API misuse and raises an error."
                (ssh-gh-user
                 result
                 name
+                #:guix-hosting-tui-package guix-hosting-tui-package
                 #:keys (list
                         (plain-file (string-append name ".pub")
                                     ssh-key)))))
@@ -774,6 +783,7 @@ an API misuse and raises an error."
                                    #:default-memory default-memory
                                    #:default-vcpu default-vcpu
                                    #:default-disk-format default-disk-format
+                                   #:default-domain-type default-domain-type
                                    #:default-autostart? default-autostart?
                                    #:image-directory image-directory))))
      os-with-networks

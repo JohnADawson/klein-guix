@@ -7,7 +7,6 @@
   #:use-module (ice-9 match)
   #:use-module (ice-9 popen)
   #:use-module (ice-9 rdelim)
-  #:use-module (ice-9 regex)
   #:use-module (ice-9 session)
   #:use-module (srfi srfi-1)
   #:use-module (beaver system)
@@ -16,35 +15,11 @@
 
 (define %default-size "70GiB")
 (define %default-mode #o600)
-(define %default-template
-  "(use-modules (beaver system)\n\
-             (guix gexp)\n\
-             (gnu services base)\n\
-             (gnu services virtualization)\n\
-             (beaver functional-services))\n\
-\n\
-(->\n\
- minimal-guix-hosting-com\n\
- (beaverlabs-channels)\n\
- (openssh-root-key (plain-file \"root.pub\" \"{{ssh-key}}\"))\n\
- (extend-service static-networking\n\
-                 (list (static-networking\n\
-                        (addresses\n\
-                         (list (network-address\n\
-                                (device \"eth0\")\n\
-                                (value \"2001:4d78:630:d0:{{ip-suffix}}::1/80\"))))\n\
-                        (routes\n\
-                         (list (network-route\n\
-                                (destination \"default\")\n\
-                                (device \"eth0\")\n\
-                                (gateway \"fe80::1\"))))\n\
-                        (name-servers '(\"2606:4700:4700::1111\" \"2620:fe::fe\")))))
-  (add-service qemu-guest-agent))\n")
 
 (define (usage port)
-  (format port "Usage: ~a <maximus.scm> [--template FILE] [--size SIZE] [--overwrite] [--create DOMAIN ...] [--show-template DOMAIN]~%"
+  (format port "Usage: ~a <maximus.scm> [--create DOMAIN --template FILE [--size SIZE]]~%"
           (car (command-line)))
-  (format port "Check VM disks declared in MAXIMUS.SCM, optionally create missing ones, or print the rendered default template for a VM.~%"))
+  (format port "Check VM disks declared in MAXIMUS.SCM, or create one disk from an explicit operating-system template file.~%"))
 
 (define (string-prefix? prefix str)
   (let ((prefix-length (string-length prefix))
@@ -146,30 +121,6 @@
   (libvirt-vm-domain-configuration-disk-format
    (vm-domain-configuration vm)))
 
-(define (regexp-replace template vars)
-  (let ((rx (make-regexp "\\{\\{([a-zA-Z0-9_-]+)\\}\\}")))
-    (let loop ((start 0)
-               (chunks '()))
-      (let ((match (regexp-exec rx template start)))
-        (if (not match)
-            (string-concatenate-reverse
-             (cons (substring template start (string-length template))
-                   chunks))
-            (let* ((whole-start (match:start match 0))
-                   (whole-end (match:end match 0))
-                   (key (string->symbol (match:substring match 1)))
-                   (value (assoc-ref vars key))
-                   (rendered
-                    (cond
-                     ((not value) "")
-                     ((string? value) value)
-                     ((number? value) (number->string value))
-                     (else (format #f "~a" value)))))
-              (loop whole-end
-                    (cons rendered
-                          (cons (substring template start whole-start)
-                                chunks)))))))))
-
 (define (display-command-help action command domain detail)
   (format #t "~a~%" detail)
   (format #t "Run~%~a~%to fix ~a ~a.~%~%" command domain action))
@@ -206,6 +157,27 @@
               (loop (- index 1))
               (substring str 0 (+ index 1)))))))
 
+(define (guix-load-path-arguments)
+  "Return -L arguments that preserve the operator-provided Guile load path.
+
+The checker itself is commonly run as:
+
+  guix repl -L /path/to/private/channel -- check-vm-disks.scm ...
+
+When --create shells out to \"guix system image\", the tenant template is loaded
+in a fresh Guix process.  Without propagating the explicit non-store load paths,
+templates that import private channel modules such as (beaver system) fail to
+load.  Store paths are intentionally omitted: they belong to the running Guix
+process and should not be smuggled into the child command as ad hoc channels."
+  (append-map (lambda (path)
+                (if (and (string? path)
+                         (string-prefix? "/" path)
+                         (not (string-prefix? "/gnu/store/" path))
+                         (file-exists? path))
+                    (list "-L" path)
+                    '()))
+              %load-path))
+
 (define (make-temp-directory)
   (let ((path (trim-trailing-whitespace
                (run-command/capture "mktemp" "-d" "/tmp/check-vm-disks.XXXXXX"))))
@@ -217,6 +189,7 @@
   (let* ((output
           (apply run-command/capture
                  (append (list "guix" "system" "image")
+                         (guix-load-path-arguments)
                          (list (string-append "--image-type=mbr-qcow2-btrfs")
                                (string-append "--image-size=" size)
                                temp-os-path))))
@@ -239,14 +212,6 @@
                                 (assoc-ref owner 'group))
                  path)))
 
-(define (confirm-overwrite! domain path)
-  (format #t "Disk ~a already exists at ~a.~%" domain path)
-  (format #t "Type ~a to confirm overwrite: " domain)
-  (force-output)
-  (let ((answer (read-line)))
-    (unless (and (string? answer) (string=? answer domain))
-      (error "overwrite confirmation did not match domain name" domain))))
-
 (define (check-vm-disk vm program-name config-path)
   (let* ((domain (vm-domain-name vm))
          (path (expected-image-path vm))
@@ -257,7 +222,7 @@
       (format #t "Disk for ~a is missing: ~a~%~%" domain path)
       (display-command-help
        "missing disk"
-       (format #f "~a ~a --create ~a" program-name config-path domain)
+       (format #f "~a ~a --create ~a --template FILE" program-name config-path domain)
        domain
        (format #f "Disk creation is required for ~a." domain))
       #f)
@@ -308,20 +273,17 @@
                    (format-mode actual-mode))))
         (and ownership-ok? mode-ok?))))))
 
-(define (create-vm-disk! vm customers template-text size overwrite?)
+(define (create-vm-disk! vm template-text size)
   (let* ((domain (vm-domain-name vm))
          (path (expected-image-path vm))
          (format-name (expected-disk-format vm))
          (owner (expected-owner vm))
-         (rendered-os (render-template-for-vm vm customers template-text))
          (temp-dir (make-temp-directory))
          (temp-os-path (string-append temp-dir "/" domain ".scm")))
     (when (file-exists? path)
-      (if overwrite?
-          (confirm-overwrite! domain path)
-          (error "disk already exists; use --overwrite to replace it" domain path)))
+      (error "disk already exists" domain path))
     (ensure-parent-directory path)
-    (write-file temp-os-path rendered-os)
+    (write-file temp-os-path template-text)
     (let ((store-image (build-guix-system-image temp-os-path size)))
       (format #t "Generated ~a image in the store: ~a~%" domain store-image)
       (run-command "qemu-img"
@@ -342,95 +304,53 @@
           (string=? (vm-domain-name candidate) domain))
         vms))
 
-(define (render-template-for-vm vm customers template-text)
-  (let* ((customer (lookup-customer customers (plist-ref vm #:username)))
-         (ssh-key (plist-ref customer #:ssh-key))
-         (ip-suffix (plist-ref vm #:ip-suffix))
-         (ip-hextet (ip-suffix->ipv6-hextet ip-suffix)))
-    (regexp-replace template-text
-                    `((ssh-key . ,ssh-key)
-                      (ip-suffix . ,ip-hextet)))))
-
 (define (parse-args argv)
   (let loop ((rest (cdr argv))
              (config-path #f)
              (template-path #f)
              (size %default-size)
-             (overwrite? #f)
-             (create-domains '())
-             (show-template-domain #f))
+             (size-provided? #f)
+             (create-domain #f))
     (match rest
       (()
        (unless config-path
          (usage (current-error-port))
          (exit 2))
+       (when (and template-path (not create-domain))
+         (error "--template is only valid with --create"))
+       (when (and size-provided? (not create-domain))
+         (error "--size is only valid with --create"))
+       (when (and create-domain (not template-path))
+         (error "--create requires --template FILE"))
        `((config-path . ,config-path)
          (template-path . ,template-path)
          (size . ,size)
-         (overwrite? . ,overwrite?)
-         (create-domains . ,(reverse create-domains))
-         (show-template-domain . ,show-template-domain)))
+         (create-domain . ,create-domain)))
       (("--help" . _)
        (usage (current-output-port))
        (exit 0))
       (("--template" value tail ...)
-       (loop tail config-path value size overwrite? create-domains show-template-domain))
+       (loop tail config-path value size size-provided? create-domain))
       (("--size" value tail ...)
-       (loop tail config-path template-path value overwrite? create-domains show-template-domain))
-      (("--overwrite" tail ...)
-       (loop tail config-path template-path size #t create-domains show-template-domain))
-      (("--show-template" value tail ...)
-       (if show-template-domain
-           (error "--show-template may only be provided once")
-           (loop tail
-                 config-path
-                 template-path
-                 size
-                 overwrite?
-                 create-domains
-                 value)))
-      (("--create" tail ...)
-       (let gather ((rest tail)
-                    (domains '()))
-         (match rest
-           (((? (lambda (arg) (string-prefix? "--" arg))) more ...)
-            (if (null? domains)
-                (error "--create expects at least one domain")
-                (loop rest
-                      config-path
-                      template-path
-                      size
-                      overwrite?
-                      (append (reverse domains) create-domains)
-                      show-template-domain)))
-           (()
-            (if (null? domains)
-                (error "--create expects at least one domain")
-                (loop '()
-                      config-path
-                      template-path
-                      size
-                      overwrite?
-                      (append (reverse domains) create-domains)
-                      show-template-domain)))
-           ((value more ...)
-            (gather more (cons value domains))))))
+       (loop tail config-path template-path value #t create-domain))
+      (("--create" value tail ...)
+       (when create-domain
+         (error "--create may only be provided once"))
+       (loop tail config-path template-path size size-provided? value))
+      (("--create")
+       (error "--create expects a domain"))
       ((value tail ...)
        (if config-path
            (error "unexpected argument" value)
-           (loop tail value template-path size overwrite? create-domains show-template-domain))))))
+           (loop tail value template-path size size-provided? create-domain))))))
 
 (define (main argv)
   (let* ((options (parse-args argv))
          (config-path (assoc-ref options 'config-path))
          (template-path (assoc-ref options 'template-path))
          (size (assoc-ref options 'size))
-         (overwrite? (assoc-ref options 'overwrite?))
-         (create-domains (assoc-ref options 'create-domains))
-         (show-template-domain (assoc-ref options 'show-template-domain))
-         (template-text (if template-path
-                            (read-file template-path)
-                            %default-template))
+         (create-domain (assoc-ref options 'create-domain))
+         (template-text (and template-path (read-file template-path)))
          (module (load-config config-path))
          (customers (or (module-variable-value module '%customers) '()))
          (vms (or (module-variable-value module '%vms) '()))
@@ -439,26 +359,17 @@
       (error "no %vms found in configuration" config-path))
     (unless (pair? customers)
       (error "no %customers found in configuration" config-path))
-    (if show-template-domain
-        (let ((vm (find-vm-by-domain vms show-template-domain)))
+    (if create-domain
+        (let ((vm (find-vm-by-domain vms create-domain)))
           (unless vm
-            (error "unknown VM domain" show-template-domain))
-          (display (render-template-for-vm vm customers %default-template)))
+            (error "unknown VM domain" create-domain))
+          (create-vm-disk! vm template-text size))
         (let ((all-ok?
-               (if (null? create-domains)
-                   (every identity
-                          (map (lambda (vm)
-                                 (check-vm-disk vm program-name config-path))
-                               vms))
-                   #t)))
-          (for-each
-           (lambda (domain)
-             (let ((vm (find-vm-by-domain vms domain)))
-               (unless vm
-                 (error "unknown VM domain" domain))
-               (create-vm-disk! vm customers template-text size overwrite?)))
-           create-domains)
-          (if (and all-ok? (null? create-domains))
+               (every identity
+                      (map (lambda (vm)
+                             (check-vm-disk vm program-name config-path))
+                           vms))))
+          (if all-ok?
               (format #t "All VM disks exist with the expected ownership and mode.~%"))))))
 
 (define (invoked-as-script?)
