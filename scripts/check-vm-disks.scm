@@ -121,6 +121,10 @@
   (libvirt-vm-domain-configuration-disk-format
    (vm-domain-configuration vm)))
 
+(define (expected-additional-disks vm)
+  (libvirt-vm-domain-configuration-additional-disks
+   (vm-domain-configuration vm)))
+
 (define (display-command-help action command domain detail)
   (format #t "~a~%" detail)
   (format #t "Run~%~a~%to fix ~a ~a.~%~%" command domain action))
@@ -212,19 +216,21 @@ process and should not be smuggled into the child command as ad hoc channels."
                                 (assoc-ref owner 'group))
                  path)))
 
-(define (check-vm-disk vm program-name config-path)
+(define* (check-disk-file vm path kind #:key program-name config-path)
   (let* ((domain (vm-domain-name vm))
-         (path (expected-image-path vm))
          (owner (expected-owner vm))
          (expected-mode %default-mode))
     (cond
      ((not (file-exists? path))
-      (format #t "Disk for ~a is missing: ~a~%~%" domain path)
-      (display-command-help
-       "missing disk"
-       (format #f "~a ~a --create ~a --template FILE" program-name config-path domain)
-       domain
-       (format #f "Disk creation is required for ~a." domain))
+      (format #t "~a disk for ~a is missing: ~a~%~%" kind domain path)
+      (if (eq? kind 'boot)
+          (display-command-help
+           "missing disk"
+           (format #f "~a ~a --create ~a --template FILE" program-name config-path domain)
+           domain
+           (format #f "Disk creation is required for ~a." domain))
+          (format #t "Supplementary disk ~a must be created manually; --create only creates boot disks.~%~%"
+                  path))
       #f)
      (else
       (let* ((st (stat path))
@@ -272,6 +278,18 @@ process and should not be smuggled into the child command as ad hoc channels."
                    (format-mode expected-mode)
                    (format-mode actual-mode))))
         (and ownership-ok? mode-ok?))))))
+
+(define (check-vm-disk vm program-name config-path)
+  (let ((checks
+         (cons (check-disk-file vm
+                                (expected-image-path vm)
+                                'boot
+                                #:program-name program-name
+                                #:config-path config-path)
+               (map (lambda (path)
+                      (check-disk-file vm path 'supplementary))
+                    (expected-additional-disks vm)))))
+    (every identity checks)))
 
 (define (create-vm-disk! vm template-text size)
   (let* ((domain (vm-domain-name vm))

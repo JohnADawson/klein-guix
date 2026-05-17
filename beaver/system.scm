@@ -609,7 +609,8 @@ Match User " user "
          (domain-type (plist-ref vm #:domain-type default-domain-type))
          (autostart? (plist-ref vm #:autostart? default-autostart?))
          (image-path (tenant-vm-image-path vm
-                                           #:image-directory image-directory)))
+                                           #:image-directory image-directory))
+         (additional-disks (plist-ref vm #:disks '())))
     (unless (string? tenant)
       (error "VM #:username must be a string" vm))
     (libvirt-vm-domain-configuration
@@ -617,6 +618,7 @@ Match User " user "
      (memory memory)
      (image-path image-path)
      (disk-format disk-format)
+     (additional-disks additional-disks)
      (vnc-socket-user tenant)
      (domain-type domain-type)
      (vcpu vcpu)

@@ -24,6 +24,7 @@
             libvirt-vm-domain-configuration-mac-address
             libvirt-vm-domain-configuration-domain-type
             libvirt-vm-domain-configuration-disk-format
+            libvirt-vm-domain-configuration-additional-disks
             libvirt-vm-domain-configuration-autostart?
             libvirt-vm-domain-configuration-dac-owner
             libvirt-vm-configuration
@@ -55,6 +56,9 @@
                 (default 'kvm))           ; 'kvm | 'qemu | string
   (disk-format  libvirt-vm-domain-configuration-disk-format
                 (default "qcow2"))
+  (additional-disks
+                libvirt-vm-domain-configuration-additional-disks
+                (default '()))          ; Extra raw virtio disks, not bootable.
   (autostart?   libvirt-vm-domain-configuration-autostart?
                 (default #f)))          ; Shepherd auto-start, not libvirt XML autostart
 
@@ -130,6 +134,35 @@
         '()
         vms))
 
+(define (assert-absolute-path field-name name path)
+  (unless (and (string? path)
+               (string-prefix? "/" path))
+    (error field-name "must be an absolute path" name path)))
+
+(define (assert-unique-paths field-name name paths)
+  (let loop ((remaining paths)
+             (seen '()))
+    (match remaining
+      (()
+       #t)
+      ((path . rest)
+       (if (member path seen)
+           (error field-name "must not contain duplicate paths" name path)
+           (loop rest (cons path seen)))))))
+
+(define (validate-additional-disks name image-path disks)
+  (unless (list? disks)
+    (error "libvirt VM additional-disks must be a list" name disks))
+  (for-each (lambda (path)
+              (assert-absolute-path "libvirt VM additional disk path" name path))
+            disks)
+  (assert-unique-paths "libvirt VM additional-disks" name disks)
+  (when (member image-path disks)
+    (error "libvirt VM additional-disks must not include the boot image"
+           name
+           image-path))
+  disks)
+
 (define (validate-libvirt-vm-domain vm)
   (unless (libvirt-vm-domain-configuration? vm)
     (error "invalid libvirt VM domain configuration" vm))
@@ -140,6 +173,8 @@
          (bridge (libvirt-vm-domain-configuration-bridge vm))
          (vnc-socket-user
           (libvirt-vm-domain-configuration-vnc-socket-user vm))
+         (additional-disks
+          (libvirt-vm-domain-configuration-additional-disks vm))
          (autostart? (libvirt-vm-domain-configuration-autostart? vm))
          (mac-address (or (libvirt-vm-domain-configuration-mac-address vm)
                           (deterministic-mac-address name))))
@@ -149,9 +184,8 @@
       (error "libvirt VM memory must be a positive integer (MiB)" name memory))
     (unless (and (integer? vcpu) (> vcpu 0))
       (error "libvirt VM vcpu must be a positive integer" name vcpu))
-    (unless (and (string? image-path)
-                 (string-prefix? "/" image-path))
-      (error "libvirt VM image-path must be an absolute path" name image-path))
+    (assert-absolute-path "libvirt VM image-path" name image-path)
+    (validate-additional-disks name image-path additional-disks)
     (unless (and (string? bridge) (not (string-null? bridge)))
       (error "libvirt VM bridge must be a non-empty string" name bridge))
     (unless (and (string? vnc-socket-user) (not (string-null? vnc-socket-user)))
@@ -165,6 +199,27 @@
              name
              mac-address))
     mac-address))
+
+(define (disk-index->target-device index)
+  "Return a virtio disk target name for zero-based INDEX: vda, vdb, ..., vdaa."
+  (define (index->letters n)
+    (let* ((q (quotient n 26))
+           (r (modulo n 26))
+           (letter (integer->char (+ (char->integer #\a) r))))
+      (if (zero? q)
+          (string letter)
+          (string-append (index->letters (- q 1))
+                         (string letter)))))
+  (string-append "vd" (index->letters index)))
+
+(define (additional-disk->xml path index)
+  (string-append
+   "    <disk type='file' device='disk'>\n"
+   "      <driver name='qemu' type='raw'/>\n"
+   "      <source file='" (xml-escape path) "'/>\n"
+   "      <target dev='" (disk-index->target-device index)
+   "' bus='virtio'/>\n"
+   "    </disk>\n"))
 
 (define (libvirt-vm-domain-configuration-dac-owner vm)
   "Return the DAC user/group pair implied by VM's static libvirt seclabel."
@@ -186,7 +241,12 @@
                        (domain-type->string
                         (libvirt-vm-domain-configuration-domain-type vm))))
          (disk-format
-          (xml-escape (libvirt-vm-domain-configuration-disk-format vm))))
+          (xml-escape (libvirt-vm-domain-configuration-disk-format vm)))
+         (additional-disks
+          (libvirt-vm-domain-configuration-additional-disks vm)))
+    ;; Validate before string generation, so malformed extra disks fail at the
+    ;; same boundary as malformed primary disks.
+    (validate-libvirt-vm-domain vm)
     (string-append
      "<domain type='" domain-type "'>\n"
      "  <name>" name "</name>\n"
@@ -195,7 +255,6 @@
      "  <vcpu placement='static'>" vcpu "</vcpu>\n"
      "  <os>\n"
      "    <type arch='x86_64'>hvm</type>\n"
-     "    <boot dev='hd'/>\n"
      "  </os>\n"
      "  <features>\n"
      "    <acpi/>\n"
@@ -215,9 +274,14 @@
      "      <driver name='qemu' type='" disk-format "'/>\n"
      "      <source file='" image-path "'/>\n"
      "      <target dev='vda' bus='virtio'/>\n"
+     "      <boot order='1'/>\n"
      "      <serial>guix-root</serial>\n"
      "      <address type='pci' domain='0x0000' bus='0x00' slot='0x04' function='0x0'/>\n"
      "    </disk>\n"
+     (string-concatenate
+      (map additional-disk->xml
+           additional-disks
+           (iota (length additional-disks) 1)))
      "    <interface type='bridge'>\n"
      "      <mac address='" mac-address "'/>\n"
      "      <source bridge='" bridge "'/>\n"
