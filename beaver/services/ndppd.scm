@@ -18,12 +18,10 @@
 
 (define-module (beaver services ndppd)
   #:use-module (gnu packages admin)
-  #:use-module (gnu packages linux)
   #:use-module (gnu services)
   #:use-module (gnu services shepherd)
   #:use-module (guix gexp)
   #:use-module (guix records)
-  #:use-module (ice-9 format)
   #:use-module (ice-9 match)
   #:use-module (srfi srfi-1)
   #:export (ndppd-rule-configuration
@@ -53,15 +51,6 @@
             ndppd-configuration-route-ttl
             ndppd-configuration-address-ttl
             ndppd-configuration-proxies
-            ndppd-vbridge-configuration
-            ndppd-vbridge-configuration?
-            ndppd-vbridge-configuration-provision
-            ndppd-vbridge-configuration-requirement
-            ndppd-vbridge-configuration-bridge-name
-            ndppd-vbridge-configuration-mac-address
-            ndppd-vbridge-configuration-link-local-address
-            ndppd-vbridge-configuration-ipv6-range
-            ndppd-vbridge-service-type
             ndppd-service-type))
 
 
@@ -120,18 +109,6 @@
                (default 30000))
   (proxies     ndppd-configuration-proxies
                (default '())))
-
-(define-record-type* <ndppd-vbridge-configuration>
-  ndppd-vbridge-configuration make-ndppd-vbridge-configuration
-  ndppd-vbridge-configuration?
-  (provision          ndppd-vbridge-configuration-provision)
-  (requirement        ndppd-vbridge-configuration-requirement
-                      (default '(udev)))
-  (bridge-name        ndppd-vbridge-configuration-bridge-name)
-  (mac-address        ndppd-vbridge-configuration-mac-address)
-  (link-local-address ndppd-vbridge-configuration-link-local-address
-                      (default "fe80::1/64"))
-  (ipv6-range         ndppd-vbridge-configuration-ipv6-range))
 
 (define (bool->yes/no value)
   (if value "yes" "no"))
@@ -276,146 +253,6 @@ that interface contribute additional rules."
                 #:pid-file "/var/run/ndppd.pid")))
         (stop #~(make-kill-destructor)))))))
 
-(define (ndppd-vbridge-shepherd-service config)
-  (match-record config <ndppd-vbridge-configuration>
-    (provision requirement bridge-name mac-address link-local-address ipv6-range)
-    (let ((ip-command (file-append iproute "/sbin/ip")))
-      (list
-       (shepherd-service
-        (documentation
-         (format #f "Reconcile the tenant bridge ~a and its IPv6 route."
-                 bridge-name))
-        (provision (list provision))
-        (requirement requirement)
-        (modules
-         '((shepherd service)
-           ((guix build utils) #:hide (delete))
-           (guix build syscalls)
-           (ice-9 popen)
-           (ice-9 regex)
-           (ice-9 textual-ports)))
-        (start
-         #~(lambda _
-             (define ip #$ip-command)
-
-             (define (command-success? . args)
-               (zero? (apply system* ip args)))
-
-             (define (command-output . args)
-               (let* ((port (apply open-pipe* OPEN_READ ip args))
-                      (output (get-string-all port))
-                      (status (close-pipe port)))
-                 (unless (zero? status)
-                   (error "command failed" (cons ip args) status))
-                 output))
-
-             (define (link-exists?)
-               (command-success? "link" "show" "dev" #$bridge-name))
-
-             (define (link-description)
-               (and (link-exists?)
-                    (command-output "-o" "link" "show" "dev" #$bridge-name)))
-
-             (define (attached-port-description)
-               (command-output "-o" "link" "show" "master" #$bridge-name))
-
-             (define (bridge-mac-address)
-               (let ((description (link-description)))
-                 (and description
-                      (let ((match (string-match "link/ether ([0-9a-f:]{17})"
-                                                 description)))
-                        (and match
-                             (match:substring match 1))))))
-
-             (define (bridge-up?)
-               (let ((description (link-description)))
-                 (and description
-                      (string-contains description "UP"))))
-
-             (define (ensure-bridge-exists)
-               (unless (link-exists?)
-                 (invoke ip "link" "add" "name" #$bridge-name "type" "bridge"))
-               (unless (link-exists?)
-                 (error "bridge was not created" #$bridge-name)))
-
-             (define (ensure-bridge-mac)
-               (let ((current (bridge-mac-address)))
-                 (unless (and current
-                              (string-ci=? current #$mac-address))
-                   (let ((ports (attached-port-description)))
-                     (unless (string-null? ports)
-                       (error "refusing to change bridge MAC while ports are attached"
-                              #$bridge-name
-                              ports)))
-                   (invoke ip "link" "set" "dev" #$bridge-name "down")
-                   (invoke ip "link" "set" "dev" #$bridge-name
-                           "address" #$mac-address)
-                   (let ((after (bridge-mac-address)))
-                     (unless (and after (string-ci=? after #$mac-address))
-                       (error "bridge MAC mismatch after reconfiguration"
-                              #$bridge-name
-                              after
-                              #$mac-address))))))
-
-             (define (ensure-link-local-address)
-               (invoke ip "-6" "addr" "replace" #$link-local-address
-                       "dev" #$bridge-name)
-               (let ((addresses
-                      (command-output "-6" "-o" "addr" "show"
-                                      "dev" #$bridge-name
-                                      "scope" "link")))
-                 (unless (string-contains addresses #$link-local-address)
-                   (error "bridge is missing its link-local address"
-                          #$bridge-name
-                          #$link-local-address
-                          addresses))))
-
-             (define (ensure-route)
-               (invoke ip "-6" "route" "replace" #$ipv6-range
-                       "dev" #$bridge-name
-                       "scope" "link")
-               (let ((routes
-                      (command-output "-6" "route" "show"
-                                      #$ipv6-range
-                                      "dev" #$bridge-name)))
-                 (unless (string-contains routes #$ipv6-range)
-                   (error "bridge is missing its routed IPv6 prefix"
-                          #$bridge-name
-                          #$ipv6-range
-                          routes))))
-
-             (define (ensure-bridge-up)
-               (invoke ip "link" "set" "dev" #$bridge-name "up")
-               (unless (bridge-up?)
-                 (error "bridge failed to reach the UP state" #$bridge-name)))
-
-             (ensure-bridge-exists)
-             (ensure-bridge-mac)
-             (ensure-bridge-up)
-             (ensure-link-local-address)
-             (ensure-route)
-             #t))
-        (stop
-         #~(lambda _
-             (define ip #$ip-command)
-
-             (define (command-success? . args)
-               (zero? (apply system* ip args)))
-
-             (when (command-success? "link" "show" "dev" #$bridge-name)
-               (command-success? "-6" "route" "del" #$ipv6-range
-                                 "dev" #$bridge-name
-                                 "scope" "link")
-               (command-success? "-6" "addr" "del" #$link-local-address
-                                 "dev" #$bridge-name)
-               (command-success? "link" "set" "dev" #$bridge-name "down")
-               (invoke ip "link" "delete" "dev" #$bridge-name "type" "bridge"))
-             #f))
-        (respawn? #f))))))
-
-(define (ndppd-vbridge-shepherd-services configs)
-  (append-map ndppd-vbridge-shepherd-service configs))
-
 (define ndppd-service-type
   (service-type
    (name 'ndppd)
@@ -434,15 +271,3 @@ that interface contribute additional rules."
                         proxies))))))
    (default-value (ndppd-configuration))
    (description "Run ndppd, an IPv6 Neighbor Discovery Protocol proxy daemon.")))
-
-(define ndppd-vbridge-service-type
-  (service-type
-   (name 'ndppd-vbridge)
-   (extensions
-    (list (service-extension shepherd-root-service-type
-                             ndppd-vbridge-shepherd-services)))
-   (compose concatenate)
-   (extend append)
-   (default-value '())
-   (description "Create and manage tenant bridge devices for ndppd-routed
-IPv6 virtual machine networks.")))

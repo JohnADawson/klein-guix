@@ -89,7 +89,7 @@
             os/permaudit
             os/9mount
             os/mount.9p
-            os/ndppd-vbridge
+            os/tenant-vbridge
             join-the-tilde-club
             users-in-group
             os/listen
@@ -711,7 +711,8 @@ immediately before invoking virsh."
 (define* (os/tenant-vms os customers vms
                         #:key
                         (upstream-interface "eno1")
-                        (ipv6-prefix "2001:4d78:630:d0")
+                        (ipv6-prefix "2a13:9500:15d")
+                        (ipv4-prefix "150.241.142")
                         (image-directory "/var/lib/libvirt/images")
                         (default-memory 16384)
                         (default-vcpu 8)
@@ -727,7 +728,10 @@ at least #:username, #:ip-suffix and numeric #:id.  The tenant SSH user / group
 namespace comes directly from VM #:username.  The libvirt domain name is
 USERNAME concatenated with the numeric ID suffix.  Network bridges are keyed by
 VM #:ip-suffix, so VMs sharing a suffix share the same bridge even if they
-belong to different tenants.
+belong to different tenants.  Each suffix bridge gets an IPv6 /64 under
+IPV6-PREFIX and, when IPV4-PREFIX is a string, one public IPv4 /32 under that
+prefix.  Multiple VMs sharing a suffix may all use IPv6 because their domain id
+selects the host part; only one of them may configure the suffix IPv4 address.
 
 This function owns the libvirt/virtlog service setup for tenant hosting.  The
 caller must not add `libvirt' or `virtlog' separately; doing so is treated as
@@ -764,13 +768,16 @@ an API misuse and raises an error."
          (os-with-networks
           (fold-right
            (lambda (ip-suffix result)
-             (os/ndppd-vbridge
+             (os/tenant-vbridge
               result
               upstream-interface
-              (format #f "~a:~a::/80"
+              (format #f "~a:~a::/64"
                       ipv6-prefix
                       (ip-suffix->ipv6-hextet ip-suffix))
-              ip-suffix))
+              ip-suffix
+              #:ipv4-address
+              (and ipv4-prefix
+                   (format #f "~a.~a/32" ipv4-prefix ip-suffix))))
            os-with-tenants
            suffixes)))
     (fold-right
@@ -1286,12 +1293,220 @@ mount.9p wrapper is installed, which implies it is setuid root."
                      #:owner "root"
                      #:group "users")))))
 
-(define* (os/ndppd-vbridge os upstream-interface ipv6-range ip-suffix)
+(define-record-type* <tenant-vbridge-configuration>
+  tenant-vbridge-configuration make-tenant-vbridge-configuration
+  tenant-vbridge-configuration?
+  (provision          tenant-vbridge-configuration-provision)
+  (requirement        tenant-vbridge-configuration-requirement
+                      (default '(udev)))
+  (bridge-name        tenant-vbridge-configuration-bridge-name)
+  (mac-address        tenant-vbridge-configuration-mac-address)
+  (upstream-interface tenant-vbridge-configuration-upstream-interface)
+  (link-local-address tenant-vbridge-configuration-link-local-address
+                      (default "fe80::1/64"))
+  (ipv6-range         tenant-vbridge-configuration-ipv6-range)
+  (ipv4-address       tenant-vbridge-configuration-ipv4-address
+                      (default #f)))
+
+(define (tenant-vbridge-shepherd-service config)
+  (match-record config <tenant-vbridge-configuration>
+    (provision requirement bridge-name mac-address upstream-interface
+               link-local-address ipv6-range ipv4-address)
+    (let ((ip-command (file-append iproute "/sbin/ip")))
+      (list
+       (shepherd-service
+        (documentation
+         (format #f "Reconcile the tenant bridge ~a and its routes."
+                 bridge-name))
+        (provision (list provision))
+        (requirement requirement)
+        (modules
+         '((shepherd service)
+           ((guix build utils) #:hide (delete))
+           (guix build syscalls)
+           (ice-9 popen)
+           (ice-9 regex)
+           (ice-9 textual-ports)))
+        (start
+         #~(lambda _
+             (define ip #$ip-command)
+
+             (define (command-success? . args)
+               (zero? (apply system* ip args)))
+
+             (define (write-proc path value)
+               (call-with-output-file path
+                 (lambda (port)
+                   (display value port))))
+
+             (define (command-output . args)
+               (let* ((port (apply open-pipe* OPEN_READ ip args))
+                      (output (get-string-all port))
+                      (status (close-pipe port)))
+                 (unless (zero? status)
+                   (error "command failed" (cons ip args) status))
+                 output))
+
+             (define (link-exists?)
+               (command-success? "link" "show" "dev" #$bridge-name))
+
+             (define (link-description)
+               (and (link-exists?)
+                    (command-output "-o" "link" "show" "dev" #$bridge-name)))
+
+             (define (attached-port-description)
+               (command-output "-o" "link" "show" "master" #$bridge-name))
+
+             (define (bridge-mac-address)
+               (let ((description (link-description)))
+                 (and description
+                      (let ((match (string-match "link/ether ([0-9a-f:]{17})"
+                                                 description)))
+                        (and match
+                             (match:substring match 1))))))
+
+             (define (bridge-up?)
+               (let ((description (link-description)))
+                 (and description
+                      (string-contains description "UP"))))
+
+             (define (ensure-bridge-exists)
+               (unless (link-exists?)
+                 (invoke ip "link" "add" "name" #$bridge-name "type" "bridge"))
+               (unless (link-exists?)
+                 (error "bridge was not created" #$bridge-name)))
+
+             (define (ensure-bridge-mac)
+               (let ((current (bridge-mac-address)))
+                 (unless (and current
+                              (string-ci=? current #$mac-address))
+                   (let ((ports (attached-port-description)))
+                     (unless (string-null? ports)
+                       (error "refusing to change bridge MAC while ports are attached"
+                              #$bridge-name
+                              ports)))
+                   (invoke ip "link" "set" "dev" #$bridge-name "down")
+                   (invoke ip "link" "set" "dev" #$bridge-name
+                           "address" #$mac-address)
+                   (let ((after (bridge-mac-address)))
+                     (unless (and after (string-ci=? after #$mac-address))
+                       (error "bridge MAC mismatch after reconfiguration"
+                              #$bridge-name
+                              after
+                              #$mac-address))))))
+
+             (define (ensure-link-local-address)
+               (invoke ip "-6" "addr" "replace" #$link-local-address
+                       "dev" #$bridge-name)
+               (let ((addresses
+                      (command-output "-6" "-o" "addr" "show"
+                                      "dev" #$bridge-name
+                                      "scope" "link")))
+                 (unless (string-contains addresses #$link-local-address)
+                   (error "bridge is missing its link-local address"
+                          #$bridge-name
+                          #$link-local-address
+                          addresses))))
+
+             (define (ensure-ipv6-route)
+               (invoke ip "-6" "route" "replace" #$ipv6-range
+                       "dev" #$bridge-name
+                       "scope" "link")
+               (let ((routes
+                      (command-output "-6" "route" "show"
+                                      #$ipv6-range
+                                      "dev" #$bridge-name)))
+                 (unless (string-contains routes #$ipv6-range)
+                   (error "bridge is missing its routed IPv6 prefix"
+                          #$bridge-name
+                          #$ipv6-range
+                          routes))))
+
+             (define (ensure-ipv4-route)
+               (when #$ipv4-address
+                 ;; IPv4 mirrors the IPv6 NDP-proxy topology configured by
+                 ;; os/tenant-vbridge below: each tenant suffix maps to
+                 ;; bridge vbr-SUFFIX, while the datacenter ARPs for public
+                 ;; IPv4 destinations on the upstream interface.  Maximus
+                 ;; answers for tenant /32s upstream, routes them to the suffix
+                 ;; bridge, and answers guest ARP for the upstream gateway on
+                 ;; the bridge.  Tenant public IPv4 addresses are deliberately
+                 ;; not assigned to eno1.
+                 (invoke ip "route" "replace" #$ipv4-address
+                         "dev" #$bridge-name
+                         "scope" "link")
+                 (write-proc
+                  (string-append "/proc/sys/net/ipv4/conf/"
+                                 #$upstream-interface
+                                 "/proxy_arp")
+                  "1\n")
+                 (write-proc
+                  (string-append "/proc/sys/net/ipv4/conf/"
+                                 #$bridge-name
+                                 "/proxy_arp")
+                  "1\n")))
+
+             (define (ensure-bridge-up)
+               (invoke ip "link" "set" "dev" #$bridge-name "up")
+               (unless (bridge-up?)
+                 (error "bridge failed to reach the UP state" #$bridge-name)))
+
+             (ensure-bridge-exists)
+             (ensure-bridge-mac)
+             (ensure-bridge-up)
+             (ensure-link-local-address)
+             (ensure-ipv6-route)
+             (ensure-ipv4-route)
+             #t))
+        (stop
+         #~(lambda _
+             (define ip #$ip-command)
+
+             (define (command-success? . args)
+               (zero? (apply system* ip args)))
+
+             (when (command-success? "link" "show" "dev" #$bridge-name)
+               (when #$ipv4-address
+                 (command-success? "route" "del" #$ipv4-address
+                                   "dev" #$bridge-name
+                                   "scope" "link"))
+               (command-success? "-6" "route" "del" #$ipv6-range
+                                 "dev" #$bridge-name
+                                 "scope" "link")
+               (command-success? "-6" "addr" "del" #$link-local-address
+                                 "dev" #$bridge-name)
+               (command-success? "link" "set" "dev" #$bridge-name "down")
+               (invoke ip "link" "delete" "dev" #$bridge-name "type" "bridge"))
+             #f))
+        (respawn? #f))))))
+
+(define (tenant-vbridge-shepherd-services configs)
+  (append-map tenant-vbridge-shepherd-service configs))
+
+(define tenant-vbridge-service-type
+  (service-type
+   (name 'tenant-vbridge)
+   (extensions
+    (list (service-extension shepherd-root-service-type
+                             tenant-vbridge-shepherd-services)))
+   (compose concatenate)
+   (extend append)
+   (default-value '())
+   (description "Create and manage tenant bridge devices for routed virtual
+machine networks.")))
+
+(define* (os/tenant-vbridge os upstream-interface ipv6-range ip-suffix
+                            #:key ipv4-address)
   "Return a copy of OS that creates the bridge for IP-SUFFIX and proxies
-IPV6-RANGE from UPSTREAM-INTERFACE to it.
+IPV6-RANGE from UPSTREAM-INTERFACE to it.  When IPV4-ADDRESS is true, also
+route that public IPv4 /32 to the bridge and enable proxy ARP on the upstream
+and bridge interfaces.
 
 The bridge is named \"vbr-IP-SUFFIX\", so VMs sharing the same suffix share the
-same L2 segment regardless of tenant ownership."
+same L2 segment regardless of tenant ownership.  The IPv4 behavior intentionally
+matches the suffix-to-bridge coupling in os/tenant-vms above: the datacenter
+ARPs for tenant public IPv4 addresses on UPSTREAM-INTERFACE, maximus answers
+for those /32s, and the kernel routes packets to vbr-IP-SUFFIX."
   (define (u8->hex byte)
     (format #f "~2,'0x" byte))
 
@@ -1341,15 +1556,18 @@ same L2 segment regardless of tenant ownership."
          sysctl
          config => (settings (append
                               (sysctl-configuration-settings config)
-                              '(("net.ipv6.conf.all.forwarding" . "1")
+                              '(("net.ipv4.ip_forward" . "1")
+                                ("net.ipv6.conf.all.forwarding" . "1")
                                 ("net.ipv6.conf.default.forwarding" . "1")))))
         (extend-service
-         ndppd-vbridge
-         (list (ndppd-vbridge-configuration
+         tenant-vbridge
+         (list (tenant-vbridge-configuration
                 (provision bridge-provision)
                 (bridge-name bridge-name)
                 (mac-address stable-mac)
-                (ipv6-range ipv6-range)))))))
+                (upstream-interface upstream-interface)
+                (ipv6-range ipv6-range)
+                (ipv4-address ipv4-address)))))))
 
 (define* (join-the-tilde-club os #:key
                               (users #f)
