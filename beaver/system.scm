@@ -715,6 +715,7 @@ immediately before invoking virsh."
                         (upstream-interface "eno1")
                         (ipv6-prefix "2a13:9500:15d")
                         (ipv4-prefix "150.241.142")
+                        (ipv4-host-address "150.241.142.51")
                         (image-directory "/var/lib/libvirt/images")
                         (default-memory 16384)
                         (default-vcpu 8)
@@ -779,7 +780,9 @@ an API misuse and raises an error."
               ip-suffix
               #:ipv4-address
               (and ipv4-prefix
-                   (format #f "~a.~a/32" ipv4-prefix ip-suffix))))
+                   (format #f "~a.~a/32" ipv4-prefix ip-suffix))
+              #:ipv4-host-address
+              (and ipv4-prefix ipv4-host-address)))
            os-with-tenants
            suffixes)))
     (fold-right
@@ -1308,12 +1311,14 @@ mount.9p wrapper is installed, which implies it is setuid root."
                       (default "fe80::1/64"))
   (ipv6-range         tenant-vbridge-configuration-ipv6-range)
   (ipv4-address       tenant-vbridge-configuration-ipv4-address
+                      (default #f))
+  (ipv4-host-address  tenant-vbridge-configuration-ipv4-host-address
                       (default #f)))
 
 (define (tenant-vbridge-shepherd-service config)
   (match-record config <tenant-vbridge-configuration>
     (provision requirement bridge-name mac-address upstream-interface
-               link-local-address ipv6-range ipv4-address)
+               link-local-address ipv6-range ipv4-address ipv4-host-address)
     (let ((ip-command (file-append iproute "/sbin/ip")))
       (list
        (shepherd-service
@@ -1432,11 +1437,22 @@ mount.9p wrapper is installed, which implies it is setuid root."
                  ;; IPv4 destinations on the upstream interface.  Maximus
                  ;; answers for tenant /32s upstream, routes them to the suffix
                  ;; bridge, and answers guest ARP for the upstream gateway on
-                 ;; the bridge.  Tenant public IPv4 addresses are deliberately
-                 ;; not assigned to eno1.
-                 (invoke ip "route" "replace" #$ipv4-address
-                         "dev" #$bridge-name
-                         "scope" "link")
+                 ;; the bridge.  The bridge needs a real host-side IPv4 source
+                 ;; address as well: without it, Linux can ARP for the guest
+                 ;; with "tell 127.0.0.1", and the guest will not learn a usable
+                 ;; neighbor entry for return traffic.
+                 (when #$ipv4-host-address
+                   (invoke ip "addr" "replace"
+                           (string-append #$ipv4-host-address "/32")
+                           "dev" #$bridge-name))
+                 (if #$ipv4-host-address
+                     (invoke ip "route" "replace" #$ipv4-address
+                             "dev" #$bridge-name
+                             "scope" "link"
+                             "src" #$ipv4-host-address)
+                     (invoke ip "route" "replace" #$ipv4-address
+                             "dev" #$bridge-name
+                             "scope" "link"))
                  (write-proc
                   (string-append "/proc/sys/net/ipv4/conf/"
                                  #$upstream-interface
@@ -1471,7 +1487,11 @@ mount.9p wrapper is installed, which implies it is setuid root."
                (when #$ipv4-address
                  (command-success? "route" "del" #$ipv4-address
                                    "dev" #$bridge-name
-                                   "scope" "link"))
+                                   "scope" "link")
+                 (when #$ipv4-host-address
+                   (command-success? "addr" "del"
+                                     (string-append #$ipv4-host-address "/32")
+                                     "dev" #$bridge-name)))
                (command-success? "-6" "route" "del" #$ipv6-range
                                  "dev" #$bridge-name
                                  "scope" "link")
@@ -1498,17 +1518,20 @@ mount.9p wrapper is installed, which implies it is setuid root."
 machine networks.")))
 
 (define* (os/tenant-vbridge os upstream-interface ipv6-range ip-suffix
-                            #:key ipv4-address)
+                            #:key ipv4-address ipv4-host-address)
   "Return a copy of OS that creates the bridge for IP-SUFFIX and proxies
 IPV6-RANGE from UPSTREAM-INTERFACE to it.  When IPV4-ADDRESS is true, also
 route that public IPv4 /32 to the bridge and enable proxy ARP on the upstream
-and bridge interfaces.
+and bridge interfaces.  IPV4-HOST-ADDRESS, when set, is installed as /32 on the
+bridge and used as the preferred source for the tenant /32 route.
 
 The bridge is named \"vbr-IP-SUFFIX\", so VMs sharing the same suffix share the
 same L2 segment regardless of tenant ownership.  The IPv4 behavior intentionally
 matches the suffix-to-bridge coupling in os/tenant-vms above: the datacenter
 ARPs for tenant public IPv4 addresses on UPSTREAM-INTERFACE, maximus answers
-for those /32s, and the kernel routes packets to vbr-IP-SUFFIX."
+for those /32s, and the kernel routes packets to vbr-IP-SUFFIX.  The
+IPV4-HOST-ADDRESS avoids invalid ARP sender addresses such as 127.0.0.1 when
+the host resolves the guest on the bridge."
   (define (u8->hex byte)
     (format #f "~2,'0x" byte))
 
@@ -1569,7 +1592,8 @@ for those /32s, and the kernel routes packets to vbr-IP-SUFFIX."
                 (mac-address stable-mac)
                 (upstream-interface upstream-interface)
                 (ipv6-range ipv6-range)
-                (ipv4-address ipv4-address)))))))
+                (ipv4-address ipv4-address)
+                (ipv4-host-address ipv4-host-address)))))))
 
 (define* (join-the-tilde-club os #:key
                               (users #f)
