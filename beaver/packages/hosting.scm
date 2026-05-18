@@ -11,7 +11,7 @@
   #:use-module (gnu packages virtualization))
 
 (define %guix-hosting-tui-commit
-  "1f470963f72b3a56e5078071a25bb6039d432155")
+  "2dc4552b47b2443f0132772cdef5b3871fdbf8d9")
 
 (define-public guix-hosting-tui
   (package
@@ -24,7 +24,7 @@
              (url "https://gitlab.com/edouardklein/guix-hosting-tui.git")
              (commit %guix-hosting-tui-commit)))
        (sha256
-        (base32 "1sw6x8bgk513grfwavg6gaf19wcq6120vkm2k7k8cqr53krcf4n5"))
+        (base32 "01yfnhx9a2fpdq0kagh83wzs61h48crjkvs4hz1dir7s4b6jd7by"))
        (file-name (git-file-name name version))))
     (build-system go-build-system)
     (arguments
