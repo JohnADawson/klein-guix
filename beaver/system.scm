@@ -85,6 +85,7 @@
             suc-public-channel
             suc-dropbox-channel
             os/git
+            os/authenticated-git
             os/hostname
             os/permaudit
             os/9mount
@@ -1201,12 +1202,11 @@ it, members of group READERS will be able to read from it."
                 #:owner writers
                 #:group writers))))
 
-(define (os/git os)
+(define (os/_git os)
     "Return a copy of OS (an operating-system) edited in such a way that a user
-and group named git exist. Anybody can log is as git through SSH, with no
-password or keys.  If everything works right, git should be quite
-powerless (no shell, no port forward, etc.), and should only be able to be
-used to access git repositories on the os through ssh."
+and group named git exist. git should be quite powerless (no shell, etc.), and
+should only be able to be used to access git repositories on the os through
+ssh."
     (-> os
         (packages git)
         (groups
@@ -1224,7 +1224,16 @@ used to access git repositories on the os through ssh."
         (os/mkdir-p "/srv/git/"
                     #:mode #o570
                     #:owner "git"
-                    #:group "users")
+                    #:group "users")))
+
+(define (os/git os)
+    "Return a copy of OS (an operating-system) edited in such a way that a user
+and group named git exist. Anybody can log is as git through SSH, with no
+password or keys.  If everything works right, git should be quite
+powerless (no shell, no port forward, etc.), and should only be able to be
+used to access git repositories on the os through ssh."
+    (-> os
+        (os/_git)
         (modify-service openssh
          config =>
          (password-authentication? #f)
@@ -1237,6 +1246,42 @@ Match User git
     PasswordAuthentication yes
     AuthenticationMethods none
     PermitEmptyPasswords yes
+    AllowAgentForwarding no
+    AllowTcpForwarding no
+    AllowStreamLocalForwarding no
+    PermitOpen none
+    PermitTunnel no
+    PermitTTY no
+    X11Forwarding no
+    Subsystem sftp /dev/null
+")))))
+
+
+(define* (os/authenticated-git os #:key keys)
+  "Return a copy of OS with a restricted git-shell user authenticated by KEYS."
+ (-> os
+        (os/_git)
+        ((lambda (os)
+           (if keys
+               (extend-service
+                os
+                openssh
+                (map (lambda (keyfile)
+                       `("git" ,(if (string? keyfile)
+                                    (local-file keyfile)
+                                    keyfile)))
+                     keys))
+               os)))
+        (modify-service openssh
+         config =>
+         (password-authentication? #f)
+         (allow-empty-passwords? #f)
+         (extra-content
+          (string-append
+           (openssh-configuration-extra-content config)
+           "
+Match User git
+    PasswordAuthentication no
     AllowAgentForwarding no
     AllowTcpForwarding no
     AllowStreamLocalForwarding no
