@@ -59,8 +59,8 @@
       (license license:bsd-2))))
 
 (define-public sbcl-turtle-geometry
-  (let ((commit "2661956a23987b07099c26eacf948f35ab8d46ed")
-        (revision "1"))
+  (let ((commit "d95166ee6a4385dd2dc2837accbbf24ed62849a4")
+        (revision "2"))
     (package
       (name "sbcl-turtle-geometry")
       (version (git-version "0.0.0" revision commit))
@@ -72,7 +72,7 @@
                (commit commit)))
          (file-name (git-file-name "turtle-geometry" version))
          (sha256
-          (base32 "16zv4k0yqyssp6f04dmsa8b1mrv8k45z837xkgicigzf0nldjjzc"))))
+          (base32 "05mw3z5cj2wcrpfdcfqxvcf87h3931a9fykxj3axhkz1ihf7lwbj"))))
       (build-system asdf-build-system/sbcl)
       (arguments
        (list
