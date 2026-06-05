@@ -44,6 +44,7 @@
   #:use-module (beaver packages hosting)
   #:use-module (beaver packages plan9)
   #:use-module (beaver packages unix)
+  #:use-module ((beaver system zfs) #:prefix zfs-system:)
   #:export (%beaverlabs-channels
             %beaverlabs+nonguix-channels
             beaverlabs-channels
@@ -91,6 +92,7 @@
             os/9mount
             os/mount.9p
             os/tenant-vbridge
+            os/zfs-root
             join-the-tilde-club
             users-in-group
             os/listen
@@ -123,6 +125,8 @@
            "9edb3f66fd807b096b48283debdcddccfea34bad"
            (openpgp-fingerprint
             "BBB0 2DDF 2CEA F6A8 0D1D  E643 A2A0 6DF2 A33A 54FA"))))))
+
+(define os/zfs-root zfs-system:os/zfs-root)
 
 (define %beaverlabs+nonguix-channels
   ;; Channels that should be available to
