@@ -615,7 +615,8 @@ Match User " user "
          (autostart? (plist-ref vm #:autostart? default-autostart?))
          (image-path (tenant-vm-image-path vm
                                            #:image-directory image-directory))
-         (additional-disks (plist-ref vm #:disks '())))
+         (additional-disks (plist-ref vm #:disks '()))
+         (virtio9p (plist-ref vm #:virtio9p #f)))
     (unless (string? tenant)
       (error "VM #:username must be a string" vm))
     (libvirt-vm-domain-configuration
@@ -624,6 +625,7 @@ Match User " user "
      (image-path image-path)
      (disk-format disk-format)
      (additional-disks additional-disks)
+     (virtio9p virtio9p)
      (vnc-socket-user tenant)
      (domain-type domain-type)
      (vcpu vcpu)
@@ -740,6 +742,8 @@ belong to different tenants.  Each suffix bridge gets an IPv6 /64 under
 IPV6-PREFIX and, when IPV4-PREFIX is a string, one public IPv4 /32 under that
 prefix.  Multiple VMs sharing a suffix may all use IPv6 because their domain id
 selects the host part; only one of them may configure the suffix IPv4 address.
+An optional VM #:virtio9p value is a (HOST-DIRECTORY MOUNT-TAG) list that adds
+a squash-access virtio 9P filesystem device to the domain.
 
 This function owns the libvirt/virtlog service setup for tenant hosting.  The
 caller must not add `libvirt' or `virtlog' separately; doing so is treated as

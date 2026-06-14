@@ -25,6 +25,7 @@
             libvirt-vm-domain-configuration-domain-type
             libvirt-vm-domain-configuration-disk-format
             libvirt-vm-domain-configuration-additional-disks
+            libvirt-vm-domain-configuration-virtio9p
             libvirt-vm-domain-configuration-autostart?
             libvirt-vm-domain-configuration-dac-owner
             libvirt-vm-configuration
@@ -59,6 +60,8 @@
   (additional-disks
                 libvirt-vm-domain-configuration-additional-disks
                 (default '()))          ; Extra raw virtio disks, not bootable.
+  (virtio9p     libvirt-vm-domain-configuration-virtio9p
+                (default #f))           ; (HOST-DIRECTORY MOUNT-TAG) or #f.
   (autostart?   libvirt-vm-domain-configuration-autostart?
                 (default #f)))          ; Shepherd auto-start, not libvirt XML autostart
 
@@ -163,6 +166,21 @@
            image-path))
   disks)
 
+(define (validate-virtio9p name share)
+  (match share
+    (#f #f)
+    (((? string? source) (? string? target))
+     (assert-absolute-path "libvirt VM virtio9p source" name source)
+     (when (string-null? target)
+       (error "libvirt VM virtio9p target must be a non-empty string"
+              name
+              target))
+     share)
+    (_
+     (error "libvirt VM virtio9p must be #f or a (source target) list"
+            name
+            share))))
+
 (define (validate-libvirt-vm-domain vm)
   (unless (libvirt-vm-domain-configuration? vm)
     (error "invalid libvirt VM domain configuration" vm))
@@ -175,6 +193,8 @@
           (libvirt-vm-domain-configuration-vnc-socket-user vm))
          (additional-disks
           (libvirt-vm-domain-configuration-additional-disks vm))
+         (virtio9p
+          (libvirt-vm-domain-configuration-virtio9p vm))
          (autostart? (libvirt-vm-domain-configuration-autostart? vm))
          (mac-address (or (libvirt-vm-domain-configuration-mac-address vm)
                           (deterministic-mac-address name))))
@@ -186,6 +206,7 @@
       (error "libvirt VM vcpu must be a positive integer" name vcpu))
     (assert-absolute-path "libvirt VM image-path" name image-path)
     (validate-additional-disks name image-path additional-disks)
+    (validate-virtio9p name virtio9p)
     (unless (and (string? bridge) (not (string-null? bridge)))
       (error "libvirt VM bridge must be a non-empty string" name bridge))
     (unless (and (string? vnc-socket-user) (not (string-null? vnc-socket-user)))
@@ -221,6 +242,17 @@
    "' bus='virtio'/>\n"
    "    </disk>\n"))
 
+(define (virtio9p->xml share)
+  (match share
+    (#f "")
+    ((source target)
+     (string-append
+      "    <filesystem type='mount' accessmode='squash'>\n"
+      "      <driver type='path'/>\n"
+      "      <source dir='" (xml-escape source) "'/>\n"
+      "      <target dir='" (xml-escape target) "'/>\n"
+      "    </filesystem>\n"))))
+
 (define (libvirt-vm-domain-configuration-dac-owner vm)
   "Return the DAC user/group pair implied by VM's static libvirt seclabel."
   (let ((user (libvirt-vm-domain-configuration-vnc-socket-user vm)))
@@ -243,7 +275,9 @@
          (disk-format
           (xml-escape (libvirt-vm-domain-configuration-disk-format vm)))
          (additional-disks
-          (libvirt-vm-domain-configuration-additional-disks vm)))
+          (libvirt-vm-domain-configuration-additional-disks vm))
+         (virtio9p
+          (libvirt-vm-domain-configuration-virtio9p vm)))
     ;; Validate before string generation, so malformed extra disks fail at the
     ;; same boundary as malformed primary disks.
     (validate-libvirt-vm-domain vm)
@@ -282,6 +316,7 @@
       (map additional-disk->xml
            additional-disks
            (iota (length additional-disks) 1)))
+     (virtio9p->xml virtio9p)
      "    <interface type='bridge'>\n"
      "      <mac address='" mac-address "'/>\n"
      "      <source bridge='" bridge "'/>\n"
