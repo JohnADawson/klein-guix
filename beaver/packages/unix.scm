@@ -167,9 +167,10 @@ This package updates bsd-finger-0.16.")
     (inherit libcap-ng)
     (name "libcap-ng-static")
     (arguments
-     `(#:configure-flags
-       (list "--enable-static"
-             "--without-python")))))
+     (substitute-keyword-arguments (package-arguments libcap-ng)
+       ((#:configure-flags flags #~'())
+        #~(append (delete "--disable-static" #$flags)
+                  (list "--enable-static")))))))
 
 (define-public asp
   (package
