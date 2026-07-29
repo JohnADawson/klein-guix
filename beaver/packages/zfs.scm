@@ -188,6 +188,12 @@ and a kernel-matched loadable ZFS module.")))
                   (lambda _
                     (invoke "make" "defconfig" "prepare")
                     (with-directory-excursion #$zfs-directory
+                      ;; OpenZFS tested 2.4.3 against Linux 7.1 and later
+                      ;; raised this limit upstream without changing code:
+                      ;; https://github.com/openzfs/zfs/pull/18682
+                      (substitute* "META"
+                        (("Linux-Maximum: 7\\.0")
+                         "Linux-Maximum: 7.1"))
                       (invoke "./autogen.sh")
                       (substitute* "configure"
                         (("/bin/sh") (which "sh")))
