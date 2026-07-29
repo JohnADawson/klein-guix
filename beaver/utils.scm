@@ -1,6 +1,5 @@
 (define-module (beaver utils)
   #:use-module (srfi srfi-26)
-  #:use-module (srfi srfi-34)
   #:export (safe-symlink
             nonexisting-target-or-link
             links-to-the-store
@@ -29,18 +28,22 @@ symlinking."
   (when (overwrite-if link-name)
     (append-to-file "/var/log/safe-symlink.log"
                     (cut format <> "\t(~a  ~a) is #t\n" overwrite-if link-name))
-    (guard (ex (else
-                (append-to-file "/var/log/safe-symlink.log"
-                                (cut format <> "\tWARNING: (delete-file ~a) raised an error: ~a\n" link-name ex))))
-      (append-to-file "/var/log/safe-symlink.log"
-                      (cut format <> "\tDeleting ~a\n" link-name))
-      (delete-file link-name))
-    (guard (ex (else
-                (append-to-file "/var/log/safe-symlink.log"
-                                (cut format <> "\tERROR: (symlink ~a ~a) raised error: ~a\n" target link-name ex))))
-      (append-to-file "/var/log/safe-symlink.log"
-                      (cut format <> "\tsymlinking ~a -> ~a\n\n" link-name target))
-      (symlink target link-name))))
+    (catch #t
+      (lambda ()
+        (append-to-file "/var/log/safe-symlink.log"
+                        (cut format <> "\tDeleting ~a\n" link-name))
+        (delete-file link-name))
+      (lambda ex
+        (append-to-file "/var/log/safe-symlink.log"
+                        (cut format <> "\tWARNING: (delete-file ~a) raised an error: ~a\n" link-name ex))))
+    (catch #t
+      (lambda ()
+        (append-to-file "/var/log/safe-symlink.log"
+                        (cut format <> "\tsymlinking ~a -> ~a\n\n" link-name target))
+        (symlink target link-name))
+      (lambda ex
+        (append-to-file "/var/log/safe-symlink.log"
+                        (cut format <> "\tERROR: (symlink ~a ~a) raised error: ~a\n" target link-name ex))))))
 
 (define (nonexisting-target-or-link link-name)
   "To be used as the overwrite-if argument of safe-symlink. Return true if either

@@ -1864,15 +1864,11 @@ Only the mappings for ports below 1024 are considered."
      activation
      (with-imported-modules '((guix build utils)
                               (beaver utils)
-                              (ice-9 rdelim)
-                              (ice-9 textual-ports)
-                              (srfi srfi-34))
+                              (ice-9 rdelim))
        #~(begin
            (use-modules (guix build utils)
                         (ice-9 rdelim)
-                        (beaver utils)
-                        (ice-9 textual-ports)
-                        (srfi srfi-34))
+                        (beaver utils))
            (define (read-lines port)
              "Why is this not part of some standard library ? Scheme is cool, but
 I wish it included more batteries."
@@ -1885,34 +1881,37 @@ I wish it included more batteries."
                   (lines (call-with-input-file etc/services read-lines)))
              (for-each
               (lambda (line)
-                (guard (ex (else #f))
-                  ;; Exception handler does nothing, the majority of lines will generate an error
-                  (let* ((trimmed-line (string-trim line))
-                         (parts (string-tokenize trimmed-line))
-                         (service-name (car parts))
-                         (port-protocol (cadr parts))
-                         (port (string->number (car (string-split port-protocol #\/)))))
-                    (when (< port 1024)
-                      (let ((target    (string-append "/srv/listen/tcp" (number->string port)))
-                            (link-name (string-append "/srv/listen/"    service-name)))
-                        ;;(format #t "Linking ~a -> ~a ~%" link-name target)
-                        (safe-symlink target link-name
-                                      #:overwrite-if nonexisting-target-or-link))
-                      (let ((target    (string-append "/srv/listen/tcp" (number->string port) ".namespace"))
-                            (link-name (string-append "/srv/listen/"    service-name          ".namespace")))
-                        ;;(format #t "Linking ~a -> ~a ~%" link-name target)
-                        (safe-symlink target link-name
-                                      #:overwrite-if nonexisting-target-or-link))
-                      (let ((target    (string-append "/run/listen/tcp" (number->string port)))
-                            (link-name (string-append "/run/listen/"    service-name)))
-                        ;;(format #t "Linking ~a -> ~a ~%" link-name target)
-                        (safe-symlink target link-name
-                                      #:overwrite-if nonexisting-target-or-link))
-                      (let ((target    (string-append "/var/log/listen/tcp" (number->string port)))
-                            (link-name (string-append "/var/log/listen/"    service-name)))
-                        ;;(format #t "Linking ~a -> ~a ~%" link-name target)
-                        (safe-symlink target link-name
-                                      #:overwrite-if nonexisting-target-or-link))))))
+                (catch #t
+                  (lambda ()
+                    (let* ((trimmed-line (string-trim line))
+                           (parts (string-tokenize trimmed-line))
+                           (service-name (car parts))
+                           (port-protocol (cadr parts))
+                           (port (string->number (car (string-split port-protocol #\/)))))
+                      (when (< port 1024)
+                        (let ((target    (string-append "/srv/listen/tcp" (number->string port)))
+                              (link-name (string-append "/srv/listen/"    service-name)))
+                          ;;(format #t "Linking ~a -> ~a ~%" link-name target)
+                          (safe-symlink target link-name
+                                        #:overwrite-if nonexisting-target-or-link))
+                        (let ((target    (string-append "/srv/listen/tcp" (number->string port) ".namespace"))
+                              (link-name (string-append "/srv/listen/"    service-name          ".namespace")))
+                          ;;(format #t "Linking ~a -> ~a ~%" link-name target)
+                          (safe-symlink target link-name
+                                        #:overwrite-if nonexisting-target-or-link))
+                        (let ((target    (string-append "/run/listen/tcp" (number->string port)))
+                              (link-name (string-append "/run/listen/"    service-name)))
+                          ;;(format #t "Linking ~a -> ~a ~%" link-name target)
+                          (safe-symlink target link-name
+                                        #:overwrite-if nonexisting-target-or-link))
+                        (let ((target    (string-append "/var/log/listen/tcp" (number->string port)))
+                              (link-name (string-append "/var/log/listen/"    service-name)))
+                          ;;(format #t "Linking ~a -> ~a ~%" link-name target)
+                          (safe-symlink target link-name
+                                        #:overwrite-if nonexisting-target-or-link)))))
+                  ;; The majority of lines are comments or otherwise not
+                  ;; service entries, so parsing failures are expected.
+                  (lambda _ #f)))
               lines))))))
 
 (define (listen-requirements->shepherd-service requirements)
