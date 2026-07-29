@@ -6,12 +6,14 @@
   #:use-module (gnu services shepherd)
   #:use-module (gnu packages base)
   #:use-module (gnu packages virtualization)
+  #:use-module (gcrypt hash)
   #:use-module (guix gexp)
   #:use-module (guix records)
   #:use-module (ice-9 format)
   #:use-module (ice-9 match)
   #:use-module (ice-9 regex)
   #:use-module (rnrs arithmetic bitwise)
+  #:use-module (rnrs bytevectors)
   #:use-module (srfi srfi-1)
   #:export (libvirt-vm-domain-configuration
             libvirt-vm-domain-configuration?
@@ -28,6 +30,7 @@
             libvirt-vm-domain-configuration-virtio9p
             libvirt-vm-domain-configuration-autostart?
             libvirt-vm-domain-configuration-dac-owner
+            libvirt-vm-domain-name->uuid
             libvirt-vm-configuration
             libvirt-vm-configuration?
             libvirt-vm-configuration-vms
@@ -95,6 +98,59 @@
 
 (define (byte->hex byte)
   (format #f "~2,'0x" byte))
+
+(define %uuid-url-namespace
+  ;; RFC 9562, section 6.6: the standard URL namespace UUID.
+  (u8-list->bytevector
+   '(#x6b #xa7 #xb8 #x11 #x9d #xad #x11 #xd1
+     #x80 #xb4 #x00 #xc0 #x4f #xd4 #x30 #xc8)))
+
+(define %libvirt-vm-uuid-name-prefix
+  "maximus.guix-hosting.com/")
+
+(define (bytevector-concatenate-two first second)
+  (let* ((first-length (bytevector-length first))
+         (second-length (bytevector-length second))
+         (result (make-bytevector (+ first-length second-length))))
+    (bytevector-copy! first 0 result 0 first-length)
+    (bytevector-copy! second 0 result first-length second-length)
+    result))
+
+(define (bytevector-range->hex bytevector start end)
+  (string-concatenate
+   (map (lambda (index)
+          (byte->hex (bytevector-u8-ref bytevector index)))
+        (iota (- end start) start))))
+
+(define (libvirt-vm-domain-name->uuid name)
+  "Return the RFC 9562 UUIDv5 derived from libvirt domain NAME.
+
+The canonical UUID name combines the deployment host and domain name under
+the standard URL namespace.  Consequently the result can be reproduced by
+UUID implementations in other languages."
+  (unless (and (string? name) (not (string-null? name)))
+    (error "libvirt VM name must be a non-empty string" name))
+  (let* ((uuid-name
+          (string-append %libvirt-vm-uuid-name-prefix name))
+         (digest
+          (bytevector-hash
+           (bytevector-concatenate-two %uuid-url-namespace
+                                       (string->utf8 uuid-name))
+           (hash-algorithm sha1))))
+    ;; UUIDv5 uses the first 128 SHA-1 bits, with the version and RFC variant
+    ;; bits imposed afterward (RFC 9562, sections 5.5 and 4.1).
+    (bytevector-u8-set!
+     digest 6
+     (logior #x50 (logand #x0f (bytevector-u8-ref digest 6))))
+    (bytevector-u8-set!
+     digest 8
+     (logior #x80 (logand #x3f (bytevector-u8-ref digest 8))))
+    (string-append
+     (bytevector-range->hex digest 0 4) "-"
+     (bytevector-range->hex digest 4 6) "-"
+     (bytevector-range->hex digest 6 8) "-"
+     (bytevector-range->hex digest 8 10) "-"
+     (bytevector-range->hex digest 10 16))))
 
 (define (deterministic-mac-address name)
   (define (mac-byte salt)
@@ -260,7 +316,9 @@
       (group . ,user))))
 
 (define (libvirt-vm->xml vm)
-  (let* ((name (xml-escape (libvirt-vm-domain-configuration-name vm)))
+  (let* ((raw-name (libvirt-vm-domain-configuration-name vm))
+         (name (xml-escape raw-name))
+         (uuid (libvirt-vm-domain-name->uuid raw-name))
          (memory (number->string (libvirt-vm-domain-configuration-memory vm)))
          (image-path (xml-escape (libvirt-vm-domain-configuration-image-path vm)))
          (vcpu (number->string (libvirt-vm-domain-configuration-vcpu vm)))
@@ -284,6 +342,7 @@
     (string-append
      "<domain type='" domain-type "'>\n"
      "  <name>" name "</name>\n"
+     "  <uuid>" uuid "</uuid>\n"
      "  <memory unit='MiB'>" memory "</memory>\n"
      "  <currentMemory unit='MiB'>" memory "</currentMemory>\n"
      "  <vcpu placement='static'>" vcpu "</vcpu>\n"
