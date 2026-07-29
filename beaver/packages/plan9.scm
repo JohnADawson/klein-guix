@@ -510,7 +510,8 @@ p9 supports Windows, BSD, and Linux on most Go-available architectures.")
       (source (origin
                 (method git-fetch)
                 (uri (git-reference
-                      (url "git://the-dam.org/f29p")
+                      ;;(url "git://the-dam.org/f29p")
+                      (url "https://gitlab.com/edouardklein/f29p.git")
                       (commit commit)))
                 (file-name (git-file-name name version))
                 (sha256
@@ -544,7 +545,8 @@ namespace.")
        (origin
          (method git-fetch)
          (uri (git-reference
-               (url "git://the-dam.org/listen")
+                ;;(url "git://the-dam.org/listen")
+               (url "https://gitlab.com/edouardklein/listen.git")
                (commit commit)))
          (file-name (git-file-name name version))
          (sha256
@@ -590,7 +592,8 @@ access control to ports.")
        (origin
          (method git-fetch)
          (uri (git-reference
-               (url "git://the-dam.org/fingerd")
+               ;;(url "git://the-dam.org/fingerd")
+               (url "https://gitlab.com/edouardklein/fingerd.git")
                (commit commit)))
          (file-name (git-file-name name version))
          (sha256

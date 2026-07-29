@@ -82,7 +82,8 @@ This package updates bsd-finger-0.16.")
        (origin
          (method git-fetch)
          (uri (git-reference
-               (url "git://the-dam.org/permaudit")
+               ;;(url "git://the-dam.org/permaudit")
+               (url "https://gitlab.com/edouardklein/permaudit.git")
             (commit commit)))
          (file-name (git-file-name name version))
          (sha256
