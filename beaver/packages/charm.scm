@@ -869,7 +869,7 @@ full-window, or a mix of both.")
     (build-system go-build-system)
     (arguments
      (list
-      #:go go-1.22
+      #:go go-1.24
       #:import-path "github.com/charmbracelet/gum"
       #:phases
       #~( begin ( use-modules ( oop goops) ( ice-9 ftw) ( guix build utils)) ( modify-phases %standard-phases
@@ -891,12 +891,6 @@ full-window, or a mix of both.")
                               (if (equal? pathType 'symlink)
                                   (let* ((base (readBaseLink path))
                                          (baseType (stat:type (stat base))))
-                                    (display "SYMLINK ")
-                                    (display path)
-                                    (display " -> ")
-                                    (display base)
-                                    (display baseType)
-                                    (newline)
                                     (if (equal? baseType 'regular)
                                         (begin (delete-file path) (copy-file base path))
                                         (when (equal? baseType 'directory)
