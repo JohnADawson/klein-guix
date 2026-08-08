@@ -1,8 +1,10 @@
 (define-module (beaver system)
   #:use-module (beaver utils)
+  #:use-module (beaver channels)
   #:use-module (guix gexp)
   #:use-module (guix modules)
   #:use-module (guix channels)
+  #:use-module (guix deprecation)
   #:use-module (guix records)
   #:use-module (guix ci)
   #:use-module (gnu)
@@ -47,6 +49,12 @@
   #:use-module ((beaver system zfs) #:prefix zfs-system:)
   #:export (%beaverlabs-channels
             %beaverlabs+nonguix-channels
+            set-channels
+            add-channels
+            set-substitutes
+            add-substitutes
+            set-authorized-keys
+            add-authorized-keys
             beaverlabs-channels
             beaverlabs+nonguix-channels
             add-hpc-channel
@@ -109,72 +117,91 @@
             ->
             ))
 
-(define %beaverlabs-channels
-  ;; Channels that should be available to
-  ;; /run/current-system/profile/bin/guix.
-  (list (channel
-         (name 'beaverlabs)
-         (url "https://gitlab.com/edouardklein/guix")
-         (branch "beaverlabs"))
-        (channel
-         (name 'guix)
-         (url "https://codeberg.org/guix/guix")
-         (branch "master")
-         (introduction
-          (make-channel-introduction
-           "9edb3f66fd807b096b48283debdcddccfea34bad"
-           (openpgp-fingerprint
-            "BBB0 2DDF 2CEA F6A8 0D1D  E643 A2A0 6DF2 A33A 54FA"))))))
+(define-deprecated %beaverlabs-channels
+  set-channels
+  (list %beaverlabs
+        %latest-compatible-guix))
+
+(define-deprecated %beaverlabs+nonguix-channels
+  set-channels
+  (list %latest-compatible-nonguix
+        %beaverlabs
+        %latest-compatible-guix))
 
 (define os/zfs-root zfs-system:os/zfs-root)
 
-(define %beaverlabs+nonguix-channels
-  ;; Channels that should be available to
-  ;; /run/current-system/profile/bin/guix.
-  (cons (channel
-         (name 'nonguix)
-         (url "https://gitlab.com/nonguix/nonguix")
-         (introduction
-          (make-channel-introduction
-           "897c1a470da759236cc11798f4e0a5f7d4d59fbc"
-           (openpgp-fingerprint
-            "2A39 3FFF 68F4 EF7A 3D29  12AF 6F51 20A0 22FB B2D5"))))
-        %beaverlabs-channels))
+(define (arguments->list arguments)
+  ;; Allows one to pass either a single arg, or a list of args, or multipe
+  ;; args to a function.
+  (append-map (lambda (argument)
+                (if (list? argument)
+                    argument
+                    (list argument)))
+              arguments))
 
-(define (beaverlabs-channels os)
-  "Add beaverlabs channels by default. Without this, it won't remain after a reconfigure"
-  (modify-service os guix
-                  (channels %beaverlabs-channels)
-                  (guix (guix-for-channels %beaverlabs-channels))))
-
-(define (beaverlabs+nonguix-channels os)
-  "Add beaverlabs channels by default. Without this, it won't remain after a reconfigure"
-  (modify-service os guix
-                  (channels %beaverlabs+nonguix-channels)
-                  (guix (guix-for-channels %beaverlabs+nonguix-channels))))
-
-(define (add-hpc-channel os)
-  "Add the guix-hpc channel"
-  (let ((%channels
-         (cons (channel
-                (name 'guix-hpc)
-                (url "https://gitlab.inria.fr/guix-hpc/guix-hpc.git"))
-               (guix-configuration-channels (service-configuration os guix))))
-        (%substitute-urls
-         (cons "https://guix.bordeaux.inria.fr"
-               (guix-configuration-substitute-urls (service-configuration os guix))))
-        (%authorized-keys
-         (cons (plain-file "guix-hpc.pub"
-                           "(public-key
- (ecc
-  (curve Ed25519)
-  (q #89FBA276A976A8DE2A69774771A92C8C879E0F24614AAAAE23119608707B3F06#)))")
-               (guix-configuration-authorized-keys (service-configuration os guix)))))
+(define (set-channels os . channel-arguments)
+  "Replace OS's channels with CHANNEL-ARGUMENTS and return the resulting OS."
+  (let ((selected-channels (arguments->list channel-arguments)))
     (modify-service os guix
-                    (channels %channels)
-                    (guix (guix-for-channels %channels))
-                    (authorized-keys %authorized-keys)
-                    (substitute-urls %substitute-urls))))
+                    (channels selected-channels)
+                    (guix (if (find guix-channel? selected-channels)
+                              (guix-for-channels selected-channels)
+                              (guix-configuration-guix
+                               (service-configuration os guix)))))))
+
+(define (add-channels os . channel-arguments)
+  "Add CHANNEL-ARGUMENTS to OS's channels and return the resulting OS."
+  (apply set-channels
+         os
+         (append (arguments->list channel-arguments)
+                 (or (guix-configuration-channels
+                      (service-configuration os guix))
+                     '()))))
+
+(define (set-substitutes os . substitute-arguments)
+  "Replace OS's Guix substitute URLs with SUBSTITUTE-ARGUMENTS."
+  (modify-service os guix
+                  (substitute-urls (arguments->list substitute-arguments))))
+
+(define (add-substitutes os . substitute-arguments)
+  "Add SUBSTITUTE-ARGUMENTS to OS's Guix substitute URLs."
+  (set-substitutes
+   os
+   (append (arguments->list substitute-arguments)
+           (guix-configuration-substitute-urls
+            (service-configuration os guix)))))
+
+(define (set-authorized-keys os . key-arguments)
+  "Replace OS's authorized substitute keys with KEY-ARGUMENTS."
+  (modify-service os guix
+                  (authorized-keys (arguments->list key-arguments))))
+
+(define (add-authorized-keys os . key-arguments)
+  "Add KEY-ARGUMENTS to OS's authorized substitute keys."
+  (set-authorized-keys
+   os
+   (append (arguments->list key-arguments)
+           (guix-configuration-authorized-keys
+            (service-configuration os guix)))))
+
+(define-deprecated (beaverlabs-channels os)
+  set-channels
+  (set-channels os %beaverlabs %latest-compatible-guix))
+
+(define-deprecated (beaverlabs+nonguix-channels os)
+  set-channels
+  (set-channels os
+                %latest-compatible-nonguix
+                %beaverlabs
+                %latest-compatible-guix))
+
+(define-deprecated (add-hpc-channel os)
+  add-channels
+  (add-authorized-keys
+   (add-substitutes
+    (add-channels os %latest-compatible-hpc)
+    %hpc-substitute)
+   %hpc-key))
 
 ;; This operating system does nothing, but contains
 ;; all that is needed to run other services on it.
