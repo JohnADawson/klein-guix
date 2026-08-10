@@ -63,6 +63,7 @@
     ;; The test suite is not run, to avoid a dependency cycle with
     ;; python-xmlschema.
     (arguments `(#:tests? #f))
+    (native-inputs (list python-setuptools))
     (home-page
      "https://github.com/sissaschool/elementpath")
     (synopsis
@@ -168,7 +169,7 @@ python-omemo.")
         (base32 "0g0da2dda3shnwn1v66zdwxl5hxzryzbgrlg84rfsw70bsnp0gvs"))))
     (build-system pyproject-build-system)
     (arguments (list #:tests? #f))
-    (propagated-inputs (list python-cryptography python-pydantic-2
+    (propagated-inputs (list python-cryptography python-pydantic
                              python-typing-extensions python-xeddsa))
     (native-inputs (list python-setuptools python-wheel))
     (home-page "https://github.com/Syndace/python-x3dh")
@@ -232,7 +233,7 @@ Object Encryption protocol.")
         (base32 "1hbcnp70h728l8hblglcwxd3ymkfdbf8nh8z4cmfdbgb03qvs64k"))))
     (build-system pyproject-build-system)
     (arguments (list #:tests? #f))
-    (propagated-inputs (list python-cryptography python-pydantic-2
+    (propagated-inputs (list python-cryptography python-pydantic
                              python-typing-extensions))
     (native-inputs (list python-setuptools python-wheel))
     (home-page "https://github.com/Syndace/python-doubleratchet")
@@ -316,6 +317,7 @@ Object Encryption protocol.")
     ))
     ;; (inputs
     ;;  (list libidn python)) ; We are building a Python extension.
+    (native-inputs (list python-setuptools))
     (synopsis "osef")
     (description "osef")
     (home-page "https://github.com/Syndace/slixmpp-omemo")
