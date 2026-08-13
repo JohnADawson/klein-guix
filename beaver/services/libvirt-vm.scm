@@ -66,7 +66,7 @@
   (virtio9p     libvirt-vm-domain-configuration-virtio9p
                 (default #f))           ; (HOST-DIRECTORY MOUNT-TAG) or #f.
   (autostart?   libvirt-vm-domain-configuration-autostart?
-                (default #f)))          ; Shepherd auto-start, not libvirt XML autostart
+                (default #t)))          ; Shepherd auto-start, not libvirt XML autostart
 
 (define-record-type* <libvirt-vm-configuration>
   libvirt-vm-configuration make-libvirt-vm-configuration
