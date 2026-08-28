@@ -40,7 +40,7 @@
                                                       ;; unmerged pull
                                                       ;; request.
    (branch "noctalia")
-   (commit "d167b636db5272b8c1041e769c298244f12fb436")
+   (commit "789ed18e332c1df0ec07a26e5736f17a060acee3")
    (introduction
     (make-channel-introduction
      "9edb3f66fd807b096b48283debdcddccfea34bad"
