@@ -11,6 +11,7 @@
   #:use-module (srfi srfi-1)
   #:use-module (beaver system)
   #:use-module (beaver services libvirt-vm)
+  #:use-module (beaver services vm)
   #:export (main))
 
 (define %default-size "70GiB")
@@ -43,19 +44,6 @@
         (loop (cons line chunks)
               (read-line port 'concat)))))
 
-(define (plist-value plist key)
-  (let loop ((rest plist))
-    (match rest
-      (() #f)
-      ((k v tail ...)
-       (if (eq? k key) v (loop tail)))
-      (_
-       (error "invalid plist" plist)))))
-
-(define* (plist-ref plist key #:optional default)
-  (let ((value (plist-value plist key)))
-    (if value value default)))
-
 (define (format-mode mode)
   (format #f "~3,'0o" mode))
 
@@ -72,7 +60,7 @@
     (and variable (variable-ref variable))))
 
 (define (read-passwd-entry username)
-  (catch 'system-error
+  (catch #t
     (lambda ()
       (let ((entry (getpwnam username)))
         `((name . ,(passwd:name entry))
@@ -84,7 +72,7 @@
       #f)))
 
 (define (read-group-entry-by-name name)
-  (catch 'system-error
+  (catch #t
     (lambda ()
       (let ((entry (getgrnam name)))
         `((name . ,(group:name entry))
@@ -93,10 +81,8 @@
       #f)))
 
 (define (expected-owner vm)
-  (let* ((domain-config (vm-domain-configuration vm))
-         (dac-owner (libvirt-vm-domain-configuration-dac-owner domain-config))
-         (username (assoc-ref dac-owner 'user))
-         (group-name (assoc-ref dac-owner 'group))
+  (let* ((username (plist-ref vm #:username))
+         (group-name username)
          (passwd-entry (and username (read-passwd-entry username)))
          (group-entry (and group-name (read-group-entry-by-name group-name))))
     (and passwd-entry
@@ -122,8 +108,7 @@
    (vm-domain-configuration vm)))
 
 (define (expected-additional-disks vm)
-  (libvirt-vm-domain-configuration-additional-disks
-   (vm-domain-configuration vm)))
+  (plist-ref vm #:disks '()))
 
 (define (display-command-help action command domain detail)
   (format #t "~a~%" detail)
@@ -281,17 +266,22 @@ process and should not be smuggled into the child command as ad hoc channels."
 
 (define (check-vm-disk vm program-name config-path)
   (let ((checks
-         (cons (check-disk-file vm
-                                (expected-image-path vm)
-                                'boot
-                                #:program-name program-name
-                                #:config-path config-path)
-               (map (lambda (path)
-                      (check-disk-file vm path 'supplementary))
-                    (expected-additional-disks vm)))))
+         (append
+          (if (tenant-vm-immutable? vm)
+              '()
+              (list (check-disk-file vm
+                                     (expected-image-path vm)
+                                     'boot
+                                     #:program-name program-name
+                                     #:config-path config-path)))
+          (map (lambda (path)
+                 (check-disk-file vm path 'supplementary))
+               (expected-additional-disks vm)))))
     (every identity checks)))
 
 (define (create-vm-disk! vm template-text size)
+  (when (tenant-vm-immutable? vm)
+    (error "--create is not applicable to immutable VMs" (vm-domain-name vm)))
   (let* ((domain (vm-domain-name vm))
          (path (expected-image-path vm))
          (format-name (expected-disk-format vm))
@@ -381,14 +371,16 @@ process and should not be smuggled into the child command as ad hoc channels."
         (let ((vm (find-vm-by-domain vms create-domain)))
           (unless vm
             (error "unknown VM domain" create-domain))
-          (create-vm-disk! vm template-text size))
+          (create-vm-disk! vm template-text size)
+          #t)
         (let ((all-ok?
                (every identity
                       (map (lambda (vm)
                              (check-vm-disk vm program-name config-path))
                            vms))))
           (if all-ok?
-              (format #t "All VM disks exist with the expected ownership and mode.~%"))))))
+              (format #t "All VM disks exist with the expected ownership and mode.~%"))
+          all-ok?))))
 
 (define (invoked-as-script?)
   (let ((argv (command-line)))
@@ -399,15 +391,18 @@ process and should not be smuggled into the child command as ad hoc channels."
                                  "check-vm-disks.scm"))))))
 
 (when (invoked-as-script?)
-  (catch #t
-    (lambda ()
-      (main (command-line)))
-    (lambda (key . args)
-      (match args
-        ((_ message irritants . _)
-         (if (and (string? message) (list? irritants))
-             (apply format #t (string-append "Error: " message "~%") irritants)
-             (format #t "Error: ~a ~s~%" key args)))
-        (_
-         (format #t "Error: ~a ~s~%" key args)))
-      (exit 1))))
+  (let ((success?
+         (catch #t
+           (lambda ()
+             (main (command-line)))
+           (lambda (key . args)
+             (match args
+               ((_ message irritants . _)
+                (if (and (string? message) (list? irritants))
+                    (apply format #t (string-append "Error: " message "~%")
+                           irritants)
+                    (format #t "Error: ~a ~s~%" key args)))
+               (_
+                (format #t "Error: ~a ~s~%" key args)))
+             #f))))
+    (unless success? (exit 1))))

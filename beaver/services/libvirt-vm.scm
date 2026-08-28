@@ -2,6 +2,7 @@
 ;;; Copyright © 2026 Edouard Klein <edk@beaver-labs.com>
 
 (define-module (beaver services libvirt-vm)
+  #:use-module (beaver services vm)
   #:use-module (gnu services)
   #:use-module (gnu services shepherd)
   #:use-module (gnu packages base)
@@ -22,7 +23,7 @@
             libvirt-vm-domain-configuration-image-path
             libvirt-vm-domain-configuration-vcpu
             libvirt-vm-domain-configuration-bridge
-            libvirt-vm-domain-configuration-vnc-socket-user
+            libvirt-vm-domain-configuration-user
             libvirt-vm-domain-configuration-mac-address
             libvirt-vm-domain-configuration-domain-type
             libvirt-vm-domain-configuration-disk-format
@@ -51,8 +52,7 @@
   (vcpu         libvirt-vm-domain-configuration-vcpu
                 (default 1))
   (bridge       libvirt-vm-domain-configuration-bridge)
-  (vnc-socket-user
-                libvirt-vm-domain-configuration-vnc-socket-user
+  (user         libvirt-vm-domain-configuration-user
                 (default "nobody"))
   (mac-address  libvirt-vm-domain-configuration-mac-address
                 (default #f))
@@ -152,17 +152,6 @@ UUID implementations in other languages."
      (bytevector-range->hex digest 8 10) "-"
      (bytevector-range->hex digest 10 16))))
 
-(define (deterministic-mac-address name)
-  (define (mac-byte salt)
-    (logand #xff (abs (string-hash (string-append name ":" salt)))))
-  ;; 52:54 is the common QEMU locally-administered OUI prefix.
-  (string-append
-   "52:54:"
-   (byte->hex (mac-byte "1")) ":"
-   (byte->hex (mac-byte "2")) ":"
-   (byte->hex (mac-byte "3")) ":"
-   (byte->hex (mac-byte "4"))))
-
 (define (domain-type->string type)
   (match type
     ((? symbol? value)
@@ -171,13 +160,6 @@ UUID implementations in other languages."
      value)
     (other
      (error "invalid libvirt VM domain type, expected symbol or string" other))))
-
-(define (bridge->service-provision bridge)
-  (if (string-prefix? "vbr-" bridge)
-      (string->symbol
-       (string-append "vbridge-"
-                      (substring bridge (string-length "vbr-"))))
-      (error "cannot derive bridge service provision from bridge name" bridge)))
 
 (define (vm->service-provision vm)
   (string->symbol
@@ -245,8 +227,7 @@ UUID implementations in other languages."
          (image-path (libvirt-vm-domain-configuration-image-path vm))
          (vcpu (libvirt-vm-domain-configuration-vcpu vm))
          (bridge (libvirt-vm-domain-configuration-bridge vm))
-         (vnc-socket-user
-          (libvirt-vm-domain-configuration-vnc-socket-user vm))
+         (user (libvirt-vm-domain-configuration-user vm))
          (additional-disks
           (libvirt-vm-domain-configuration-additional-disks vm))
          (virtio9p
@@ -265,10 +246,10 @@ UUID implementations in other languages."
     (validate-virtio9p name virtio9p)
     (unless (and (string? bridge) (not (string-null? bridge)))
       (error "libvirt VM bridge must be a non-empty string" name bridge))
-    (unless (and (string? vnc-socket-user) (not (string-null? vnc-socket-user)))
-      (error "libvirt VM vnc-socket-user must be a non-empty string"
+    (unless (and (string? user) (not (string-null? user)))
+      (error "libvirt VM user must be a non-empty string"
              name
-             vnc-socket-user))
+             user))
     (unless (boolean? autostart?)
       (error "libvirt VM autostart? must be a boolean" name autostart?))
     (unless (regexp-exec %mac-address-regexp mac-address)
@@ -311,7 +292,7 @@ UUID implementations in other languages."
 
 (define (libvirt-vm-domain-configuration-dac-owner vm)
   "Return the DAC user/group pair implied by VM's static libvirt seclabel."
-  (let ((user (libvirt-vm-domain-configuration-vnc-socket-user vm)))
+  (let ((user (libvirt-vm-domain-configuration-user vm)))
     `((user . ,user)
       (group . ,user))))
 
@@ -323,8 +304,6 @@ UUID implementations in other languages."
          (image-path (xml-escape (libvirt-vm-domain-configuration-image-path vm)))
          (vcpu (number->string (libvirt-vm-domain-configuration-vcpu vm)))
          (bridge (xml-escape (libvirt-vm-domain-configuration-bridge vm)))
-         (vnc-socket-user
-          (xml-escape (libvirt-vm-domain-configuration-vnc-socket-user vm)))
          (dac-owner (libvirt-vm-domain-configuration-dac-owner vm))
          (mac-address (xml-escape (validate-libvirt-vm-domain vm)))
          (domain-type (xml-escape
@@ -379,6 +358,7 @@ UUID implementations in other languages."
      "    <interface type='bridge'>\n"
      "      <mac address='" mac-address "'/>\n"
      "      <source bridge='" bridge "'/>\n"
+     "      <target dev='" (vm-name->tap-name raw-name) "'/>\n"
      "      <model type='virtio'/>\n"
      "      <address type='pci' domain='0x0000' bus='0x00' slot='0x03' function='0x0'/>\n"
      "    </interface>\n"

@@ -23,7 +23,7 @@
    (name 'nonguix)
    (url "https://gitlab.com/nonguix/nonguix")
    (branch "master")
-   (commit "73baab37361b3a81f326aa3fdec78840f5acc577")
+   (commit "c15e19cdbdfdfddacdae865741809af4fa86a665")
    (introduction
     (make-channel-introduction
      "897c1a470da759236cc11798f4e0a5f7d4d59fbc"
@@ -40,7 +40,7 @@
                                                       ;; unmerged pull
                                                       ;; request.
    (branch "noctalia")
-   (commit "f0598d6519be33a6dc691b735f260fb2cda54db7")
+   (commit "d167b636db5272b8c1041e769c298244f12fb436")
    (introduction
     (make-channel-introduction
      "9edb3f66fd807b096b48283debdcddccfea34bad"

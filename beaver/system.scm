@@ -17,7 +17,9 @@
   #:use-module (gnu services ssh)
   #:use-module (gnu services networking)
   #:use-module (gnu services virtualization)
+  #:use-module (beaver services immutable-vm)
   #:use-module (beaver services libvirt-vm)
+  #:use-module (beaver services vm)
   #:use-module (beaver services ndppd)
   #:use-module (gnu services telephony)
   #:use-module (gnu services sysctl)
@@ -87,6 +89,8 @@
             ip-suffix->ipv6-hextet
             tenant-vm-image-path
             tenant-vm-disk-format
+            tenant-vm-immutable?
+            tenant-vm-immutable-vm
             tenant-vm-libvirt-domain
             os/setuid
             os/setcap
@@ -575,18 +579,43 @@ Match User " user "
     Subsystem sftp /dev/null
 ")))))
 
-(define (plist-value plist key)
-  (let loop ((rest plist))
-    (match rest
-      (() #f)
-      ((k v tail ...)
-       (if (eq? k key) v (loop tail)))
-      (_
-       (error "invalid plist" plist)))))
+(define %tenant-vm-common-keys
+  (list #:username #:id #:ip-suffix #:memory #:vcpu #:autostart?
+        #:mac-address #:disks #:virtio9p))
 
-(define* (plist-ref plist key #:optional default)
-  (let ((value (plist-value plist key)))
-    (if value value default)))
+(define %tenant-vm-mutable-keys
+  (list #:image-path #:disk-format #:domain-type))
+
+(define %tenant-vm-immutable-keys
+  (list #:os #:qemu-options))
+
+(define (validate-tenant-vm-plist vm)
+  (let ((immutable? (plist-has-key? vm #:os)))
+    (let loop ((rest vm) (seen '()))
+      (match rest
+        (() #t)
+        (((? keyword? key) value tail ...)
+         (when (member key seen)
+           (error "duplicate VM property" key vm))
+         (unless (member key (append %tenant-vm-common-keys
+                                     (if immutable?
+                                         %tenant-vm-immutable-keys
+                                         %tenant-vm-mutable-keys)))
+           (error (if immutable?
+                      "unsupported immutable VM property"
+                      "unsupported mutable VM property")
+                  key vm))
+         (loop tail (cons key seen)))
+        (_ (error "invalid VM property list" vm))))
+    (for-each (lambda (key)
+                (unless (plist-has-key? vm key)
+                  (error "missing mandatory VM property" key vm)))
+              (list #:username #:id #:ip-suffix))
+    immutable?))
+
+(define (tenant-vm-immutable? vm)
+  "Return true when VM is an immutable tenant VM, as selected by #:os."
+  (validate-tenant-vm-plist vm))
 
 (define (vm-domain-name vm)
   (let ((username (plist-ref vm #:username))
@@ -630,6 +659,8 @@ Match User " user "
                                    (default-domain-type 'kvm)
                                    (default-autostart? #t)
                                    (image-directory "/var/lib/libvirt/images"))
+  (when (validate-tenant-vm-plist vm)
+    (error "cannot construct a libvirt domain from an immutable VM" vm))
   (let* ((tenant (plist-ref vm #:username))
          (domain-id (vm-domain-name vm))
          (ip-suffix (plist-ref vm #:ip-suffix))
@@ -643,7 +674,8 @@ Match User " user "
          (image-path (tenant-vm-image-path vm
                                            #:image-directory image-directory))
          (additional-disks (plist-ref vm #:disks '()))
-         (virtio9p (plist-ref vm #:virtio9p #f)))
+         (virtio9p (plist-ref vm #:virtio9p #f))
+         (mac-address (plist-ref vm #:mac-address #f)))
     (unless (string? tenant)
       (error "VM #:username must be a string" vm))
     (libvirt-vm-domain-configuration
@@ -653,11 +685,39 @@ Match User " user "
      (disk-format disk-format)
      (additional-disks additional-disks)
      (virtio9p virtio9p)
-     (vnc-socket-user tenant)
+     (mac-address mac-address)
+     (user tenant)
      (domain-type domain-type)
      (vcpu vcpu)
      (bridge (format #f "vbr-~a" ip-suffix))
      (autostart? autostart?))))
+
+(define* (tenant-vm-immutable-vm vm
+                                 #:key
+                                 (default-memory 16384)
+                                 (default-vcpu 8)
+                                 (default-autostart? #t))
+  "Lower an immutable tenant VM plist to an immutable-vm record."
+  (unless (validate-tenant-vm-plist vm)
+    (error "cannot construct an immutable VM without #:os" vm))
+  (let ((tenant (plist-ref vm #:username))
+        (ip-suffix (plist-ref vm #:ip-suffix)))
+    (unless (string? tenant)
+      (error "VM #:username must be a string" vm))
+    (unless (integer? ip-suffix)
+      (error "VM #:ip-suffix must be an integer" vm))
+    (immutable-vm
+     (name (vm-domain-name vm))
+     (operating-system (plist-ref vm #:os))
+     (memory (plist-ref vm #:memory default-memory))
+     (vcpu (plist-ref vm #:vcpu default-vcpu))
+     (bridge (format #f "vbr-~a" ip-suffix))
+     (user tenant)
+     (mac-address (plist-ref vm #:mac-address #f))
+     (additional-disks (plist-ref vm #:disks '()))
+     (virtio9p (plist-ref vm #:virtio9p #f))
+     (autostart? (plist-ref vm #:autostart? default-autostart?))
+     (qemu-options (plist-ref vm #:qemu-options '())))))
 
 (define (tenant-names customers vms)
   "Return the distinct tenant name strings referenced by VMS.
@@ -757,8 +817,7 @@ immediately before invoking virsh."
                         (default-domain-type 'kvm)
                         (default-autostart? #t)
                         (guix-hosting-tui-package guix-hosting-tui))
-  "Attach tenant-backed libvirt VMs to OS using authoritative CUSTOMER and VM
-plists.
+  "Attach mutable and immutable tenant VMs to OS from one VM inventory.
 
 CUSTOMERS are keyed by #:username and include at least #:ssh-key.  VMS include
 at least #:username, #:ip-suffix and numeric #:id.  The tenant SSH user / group
@@ -769,13 +828,24 @@ belong to different tenants.  Each suffix bridge gets an IPv6 /64 under
 IPV6-PREFIX and, when IPV4-PREFIX is a string, one public IPv4 /32 under that
 prefix.  Multiple VMs sharing a suffix may all use IPv6 because their domain id
 selects the host part; only one of them may configure the suffix IPv4 address.
-An optional VM #:virtio9p value is a (HOST-DIRECTORY MOUNT-TAG) list that adds
-a squash-access virtio 9P filesystem device to the domain.
+An entry carrying #:os is an immutable shared-store QEMU VM; an entry without
+#:os is a mutable libvirt VM.  Common optional fields are #:memory, #:vcpu,
+#:autostart?, #:mac-address, #:disks, and #:virtio9p.  Mutable-only fields are
+#:image-path, #:disk-format, and #:domain-type.  Immutable-only #:qemu-options
+is an operator-owned escape hatch appended after managed QEMU arguments.
 
-This function owns the libvirt/virtlog service setup for tenant hosting.  The
-caller must not add `libvirt' or `virtlog' separately; doing so is treated as
-an API misuse and raises an error."
-  (let* ((os* (-> os
+This function remains the sole owner of tenant users and bridges.  It installs
+libvirt infrastructure only when at least one mutable VM is present."
+  (for-each validate-tenant-vm-plist vms)
+  (let ((names (map vm-domain-name vms)))
+    (unless (= (length names) (length (delete-duplicates names)))
+      (error "duplicate tenant VM domain name" names)))
+  (let* ((mutable-vms (remove tenant-vm-immutable? vms))
+         (immutable-vms (filter tenant-vm-immutable? vms))
+         (os-with-libvirt
+          (if (null? mutable-vms)
+              os
+              (-> os
                   (libvirt-tenant-services)
                   (libvirt-dynamic-ownership)
                   (os/setuid (file-append guix-hosting-tui-package
@@ -784,8 +854,10 @@ an API misuse and raises an error."
                              #:setgid? #t
                              #:group "libvirt"
                              #:target "guix-hosting-action")
-                  (add-service libvirt-vm) ;; Added empty so it can be extended below
-                  ))
+                  (add-service libvirt-vm))))
+         (os* (if (null? immutable-vms)
+                  os-with-libvirt
+                  (add-service os-with-libvirt immutable-vm)))
          (tenants (tenant-names customers vms))
          (suffixes (network-suffixes vms))
          (os-with-tenants
@@ -821,21 +893,34 @@ an API misuse and raises an error."
               (and ipv4-prefix ipv4-host-address)))
            os-with-tenants
            suffixes)))
-    (fold-right
-     (lambda (vm result)
-       (extend-service
-        result
-        libvirt-vm
-        (list
-         (tenant-vm-libvirt-domain vm
-                                   #:default-memory default-memory
-                                   #:default-vcpu default-vcpu
-                                   #:default-disk-format default-disk-format
-                                   #:default-domain-type default-domain-type
-                                   #:default-autostart? default-autostart?
-                                   #:image-directory image-directory))))
-     os-with-networks
-     vms)))
+    (let ((with-mutable-vms
+           (fold-right
+            (lambda (vm result)
+              (extend-service
+               result libvirt-vm
+               (list
+                (tenant-vm-libvirt-domain
+                 vm
+                 #:default-memory default-memory
+                 #:default-vcpu default-vcpu
+                 #:default-disk-format default-disk-format
+                 #:default-domain-type default-domain-type
+                 #:default-autostart? default-autostart?
+                 #:image-directory image-directory))))
+            os-with-networks
+            mutable-vms)))
+      (fold-right
+       (lambda (vm result)
+         (extend-service
+          result immutable-vm
+          (list
+           (tenant-vm-immutable-vm
+            vm
+            #:default-memory default-memory
+            #:default-vcpu default-vcpu
+            #:default-autostart? default-autostart?))))
+       with-mutable-vms
+       immutable-vms))))
 
 (define* (http-reverse-proxy os #:key 
                              (from-host "127.0.0.1")
