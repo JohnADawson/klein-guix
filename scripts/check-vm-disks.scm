@@ -7,10 +7,13 @@
   #:use-module (ice-9 match)
   #:use-module (ice-9 popen)
   #:use-module (ice-9 rdelim)
+  #:use-module (ice-9 regex)
   #:use-module (ice-9 session)
   #:use-module (srfi srfi-1)
+  #:use-module ((srfi srfi-13) #:select (string-tokenize))
   #:use-module (beaver system)
   #:use-module (beaver services libvirt-vm)
+  #:use-module (beaver services immutable-vm)
   #:use-module (beaver services vm)
   #:export (main))
 
@@ -20,7 +23,7 @@
 (define (usage port)
   (format port "Usage: ~a <maximus.scm> [--create DOMAIN --template FILE [--size SIZE]]~%"
           (car (command-line)))
-  (format port "Check VM disks declared in MAXIMUS.SCM, or create one disk from an explicit operating-system template file.~%"))
+  (format port "Check VM disks and immutable VM persistence declared in MAXIMUS.SCM, or create one mutable disk from an explicit operating-system template file.~%"))
 
 (define (string-prefix? prefix str)
   (let ((prefix-length (string-length prefix))
@@ -264,11 +267,138 @@ process and should not be smuggled into the child command as ad hoc channels."
                    (format-mode actual-mode))))
         (and ownership-ok? mode-ok?))))))
 
+(define (shell-quote text)
+  (string-append "'" (string-join (string-split text #\') "'\\''") "'"))
+
+(define (command-lines . args)
+  (filter (lambda (line) (not (string-null? line)))
+          (string-split (apply run-command/capture args) #\newline)))
+
+(define (check-state-path path type mode owner)
+  ;; Inspect host metadata, never the guest's user.virtfs.* attributes.
+  (let ((st (false-if-exception (lstat path))))
+    (cond
+     ((not st)
+      (format #t "Missing persistent ~a: ~a~%" type path)
+      #f)
+     ((not (eq? (stat:type st) type))
+      (format #t "Expected a persistent ~a, not ~a: ~a~%"
+              type (stat:type st) path)
+      #f)
+     (else
+      (let ((ownership-ok?
+             (and owner
+                  (= (stat:uid st) (assoc-ref owner 'uid))
+                  (= (stat:gid st) (assoc-ref owner 'gid))))
+            (mode-ok? (= (logand (stat:mode st) #o7777) mode)))
+        (unless ownership-ok?
+          (if owner
+              (format #t "Wrong host owner for ~a. Run: chown ~a ~a~%"
+                      path
+                      (shell-quote (string-append (assoc-ref owner 'user) ":"
+                                                 (assoc-ref owner 'group)))
+                      (shell-quote path))
+              (format #t "Cannot verify host ownership of ~a: VM owner is absent.~%"
+                      path)))
+        (unless mode-ok?
+          (format #t "Wrong host mode for ~a. Run: chmod ~a ~a~%"
+                  path (format-mode mode) (shell-quote path)))
+        (and ownership-ok? mode-ok?))))))
+
+(define (check-immutable-state-tree vm)
+  (let* ((root (immutable-vm-state-directory (vm-domain-name vm)))
+         (owner (expected-owner vm))
+         (directories
+          (cons ""
+                (delete-duplicates
+                 (append-map
+                  (lambda (path)
+                    (let loop ((path path) (parents '()))
+                      (if (string=? path "/")
+                          parents
+                          (loop (dirname path) (cons path parents)))))
+                  %immutable-vm-persistent-directories))))
+         (checks
+          (append
+           (map (lambda (path)
+                  (check-state-path (string-append root path)
+                                    'directory #o700 owner))
+                directories)
+           (map (lambda (path)
+                  (check-state-path (string-append root path)
+                                    'regular #o600 owner))
+                %immutable-vm-persistent-files)))
+         (machine-id (string-append root "/etc/machine-id"))
+         (identity-ok?
+          (and (file-exists? machine-id)
+               (eq? (stat:type (lstat machine-id)) 'regular)
+               (let ((id (trim-trailing-whitespace (read-file machine-id))))
+                 (and (string-match "^[0-9a-f]{32}$" id)
+                      (not (string=? id "00000000000000000000000000000000")))))))
+    (unless identity-ok?
+      (format #t "Missing or invalid machine identity: ~a. Prepare a unique machine-id before first boot; do not replace an established identity.~%"
+              machine-id))
+    (and (every identity checks) identity-ok?)))
+
+(define (check-immutable-state vm)
+  (catch #t
+    (lambda ()
+      (let* ((name (vm-domain-name vm))
+             (root (immutable-vm-state-directory name))
+             (datasets
+              (map (lambda (line) (string-split line #\tab))
+                   (command-lines "zfs" "list" "-H" "-o" "name,mountpoint"
+                                  "-t" "filesystem")))
+             (parent
+              (find (lambda (row)
+                      (equal? (cadr row) %immutable-vm-state-root))
+                    datasets)))
+        (unless parent
+          (error "no ZFS persistence parent at" %immutable-vm-state-root))
+        (let* ((dataset (string-append (car parent) "/" name))
+               (entry (assoc dataset datasets)))
+          (cond
+           ((not entry)
+            (format #t "Missing ZFS dataset for ~a. Run: zfs create -o ~a ~a~%"
+                    name (shell-quote (string-append "mountpoint=" root))
+                    (shell-quote dataset))
+            #f)
+           ((not (string=? (cadr entry) root))
+            (format #t "Wrong ZFS mountpoint for ~a. Run: zfs set ~a ~a~%"
+                    name (shell-quote (string-append "mountpoint=" root))
+                    (shell-quote dataset))
+            #f)
+           (else
+            ;; An unmounted dataset's ordinary mountpoint directory is not
+            ;; sufficient.  Do not inspect or suggest populating that tree.
+            (let ((mount (string-tokenize
+                          (run-command/capture
+                           "findmnt" "-rn" "--mountpoint" root
+                           "-o" "SOURCE,FSTYPE"))))
+              (unless (equal? mount (list dataset "zfs"))
+                (error "expected the VM's ZFS dataset mounted at" root dataset)))
+            (let* ((quota
+                    (string-tokenize
+                     (run-command/capture "zfs" "get" "-H" "-p"
+                                          "-o" "value,source" "quota" dataset)))
+                   (value (and (pair? quota) (string->number (car quota))))
+                   (quota-ok? (and value (> value 0)
+                                   (equal? (cdr quota) '("local"))))
+                   (tree-ok? (check-immutable-state-tree vm)))
+              (unless quota-ok?
+                (format #t "No direct finite quota on ~a. Run: zfs set quota=SIZE ~a  # replace SIZE with the chosen limit, e.g. 100G~%"
+                        dataset (shell-quote dataset)))
+              (and quota-ok? tree-ok?)))))))
+    (lambda (key . args)
+      (format #t "Cannot check immutable persistence for ~a: ~s ~s~%"
+              (vm-domain-name vm) key args)
+      #f)))
+
 (define (check-vm-disk vm program-name config-path)
   (let ((checks
          (append
           (if (tenant-vm-immutable? vm)
-              '()
+              (list (check-immutable-state vm))
               (list (check-disk-file vm
                                      (expected-image-path vm)
                                      'boot
@@ -379,7 +509,7 @@ process and should not be smuggled into the child command as ad hoc channels."
                              (check-vm-disk vm program-name config-path))
                            vms))))
           (if all-ok?
-              (format #t "All VM disks exist with the expected ownership and mode.~%"))
+              (format #t "All VM disks and immutable persistence pass their storage checks.~%"))
           all-ok?))))
 
 (define (invoked-as-script?)
@@ -396,6 +526,8 @@ process and should not be smuggled into the child command as ad hoc channels."
            (lambda ()
              (main (command-line)))
            (lambda (key . args)
+             ;; --help exits successfully; do not turn that into a check error.
+             (when (eq? key 'quit) (apply throw key args))
              (match args
                ((_ message irritants . _)
                 (if (and (string? message) (list? irritants))

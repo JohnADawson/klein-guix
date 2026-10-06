@@ -65,6 +65,7 @@
             minimal-ovh
             minimal-ovh-debug
             minimal-guix-hosting-com
+            minimal-immutable-vm
             openssh-root-key
             packages
             http-reverse-proxy
@@ -375,6 +376,43 @@ file-like object)."
     (users %base-user-accounts)
     (packages %base-packages)
     (services %base-services)))
+
+(define minimal-immutable-vm
+  ;; The immutable-vm service adds persistence and Guix supplies the shared
+  ;; store and volatile root.  Networking and desktop services belong to the
+  ;; derived guest OS, not this base.
+  (operating-system
+    (locale "en_US.utf8")
+    (timezone "GMT")
+    (keyboard-layout (keyboard-layout "fr"))
+    (host-name "minimal-immutable-vm")
+    ;; 9p-backed SQLite WAL failed with 7.1; 6.18 plus the persistence
+    ;; service's exclusive cache mode passes the desktop storage probes.
+    (kernel linux-libre-6.18)
+    (bootloader
+     (bootloader-configuration
+       (bootloader grub-bootloader)
+       ;; Required by the OS record; the default launcher boots directly.
+       (targets '("/dev/vda"))
+       (keyboard-layout keyboard-layout)))
+    ;; Unlike the libvirt template, this launcher has no serial console.
+    (kernel-arguments '("console=tty0" "ipv6.disable=1"))
+    (file-systems
+     (cons (file-system
+             (mount-point "/")
+             (device "/dev/vda1")
+             (type "ext4"))
+           %base-file-systems))
+    (users (cons (user-account (inherit %root-account) (password "*"))
+                 %base-user-accounts))
+    (skeletons
+     (cons
+      `(".bash_profile"
+         ,(plain-file "immutable-bash-profile"
+            "# /etc/profile supplies the immutable system's search paths.\nif [ -f ~/.profile ]; then . ~/.profile; fi\nif [ -f ~/.bashrc ]; then . ~/.bashrc; fi\n"))
+      ;; The stock Bash skeleton invokes the absent Guix client at login.
+      (alist-delete ".bash_profile" (default-skeletons))))
+    (services (modify-services %base-services (delete guix-service-type)))))
 
 (define (packages os . packages)
   "Return a copy of OS (an operating-system) edited in such a way that the given

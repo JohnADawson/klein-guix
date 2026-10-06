@@ -21,8 +21,10 @@
   #:use-module (gnu packages linux)
   #:use-module (gnu packages virtualization)
   #:use-module (gnu services)
+  #:use-module (gnu services base)
   #:use-module (gnu services shepherd)
   #:use-module (gnu system)
+  #:use-module (gnu system file-systems)
   #:use-module (gnu system vm)
   #:use-module (guix gexp)
   #:use-module (guix records)
@@ -50,6 +52,10 @@
             immutable-vm-qemu-options
             immutable-vm-tap-name
             immutable-vm-runtime-directory
+            %immutable-vm-state-root
+            %immutable-vm-persistent-directories
+            %immutable-vm-persistent-files
+            immutable-vm-state-directory
             immutable-vm-configuration
             immutable-vm-configuration?
             immutable-vm-configuration-vms
@@ -94,6 +100,8 @@
      (assert-absolute-path "immutable VM virtio9p source" name source)
      (when (string-null? tag)
        (error "immutable VM virtio9p tag must not be empty" name))
+     (when (string=? tag %immutable-vm-state-tag)
+       (error "virtio9p tag is reserved for immutable VM persistence" name tag))
      #t)
     (_ (error "immutable VM virtio9p must be #f or (source tag)" name share))))
 
@@ -162,21 +170,73 @@
 (define (immutable-vm-runtime-directory vm)
   (string-append "/run/immutable-vm/" (immutable-vm-name vm)))
 
+(define %immutable-vm-state-root "/var/lib/immutable-vms")
+(define %immutable-vm-persistent-directories
+  '("/home" "/var/log" "/var/lib" "/etc/ssh"))
+(define %immutable-vm-persistent-files '("/etc/machine-id"))
+(define %immutable-vm-state-tag "immutable-persistence")
+
+(define (immutable-vm-state-directory name)
+  "Return the conventional persistence directory for VM NAME."
+  (string-append %immutable-vm-state-root "/" name))
+
+(define (operating-system-with-persistence os)
+  ;; The image supplies the rest of /var, including Guix's profile links.
+  ;; Bind only state directories, before account and service activation.
+  ;; /run is unsuitable for the staging mount: Guix cleans it at boot.
+  (operating-system
+    (inherit os)
+    (file-systems
+     (cons (file-system
+             (device %immutable-vm-state-tag)
+             (mount-point "/.persistence")
+             (type "9p")
+             ;; This dataset belongs exclusively to one running guest.
+             ;; Cache data/metadata and permit writable mappings for desktop
+             ;; databases.  Do not edit host-side files while it is running.
+             (options "trans=virtio,version=9p2000.L,cache=loose")
+             (check? #f)
+             (needed-for-boot? #t))
+           (operating-system-file-systems os)))
+    (services
+     (cons
+      (simple-service 'immutable-vm-persistence boot-service-type
+        (with-imported-modules '((guix build utils) (guix build syscalls))
+          #~(begin
+              (use-modules (guix build utils) (guix build syscalls))
+              (chown "/.persistence" 0 0)
+              (chmod "/.persistence" #o700)
+              (for-each
+               (lambda (path)
+                 (let ((source (string-append "/.persistence" path)))
+                   (if (file-is-directory? source)
+                       (mkdir-p path)
+                       (begin
+                         (mkdir-p (dirname path))
+                         (close-port (open-file path "a"))))
+                   (mount source path "none" MS_BIND)
+                   ;; mapped-xattr changes guest metadata, not host ownership.
+                   (chown path 0 0)
+                   (chmod path (if (file-is-directory? source) #o755 #o644))))
+               '#$(append %immutable-vm-persistent-directories
+                          %immutable-vm-persistent-files)))))
+      (operating-system-user-services os)))))
+
 (define (additional-disk-options disks)
   (append-map
    (lambda (path)
      (list "-drive" (string-append "file=" path ",format=raw,if=virtio")))
    disks))
 
-(define (virtio9p-options share)
+(define* (virtio9p-options share #:optional (id "fs9p"))
   (match share
     (#f '())
     ((source tag)
      (list "-fsdev"
-           (string-append "local,id=fs9p,path=" source
-                          ",security_model=none")
+           (string-append "local,id=" id ",path=" source
+                          ",security_model=mapped-xattr")
            "-device"
-           (string-append "virtio-9p-pci,fsdev=fs9p,mount_tag=" tag)))))
+           (string-append "virtio-9p-pci,fsdev=" id ",mount_tag=" tag)))))
 
 (define (managed-qemu-options vm)
   (let* ((runtime (immutable-vm-runtime-directory vm))
@@ -195,6 +255,10 @@
            "-device" "virtio-serial"
            "-device" "virtserialport,chardev=qga0,name=org.qemu.guest_agent.0")
      (additional-disk-options (immutable-vm-additional-disks vm))
+     (virtio9p-options
+      (list (immutable-vm-state-directory (immutable-vm-name vm))
+            %immutable-vm-state-tag)
+      "immutable-state")
      (virtio9p-options (immutable-vm-virtio9p vm))
      ;; Deliberately last: this is an operator-owned escape hatch.
      (immutable-vm-qemu-options vm))))
@@ -214,7 +278,7 @@
 
 (define-gexp-compiler (immutable-vm-compiler (vm <immutable-vm>) system target)
   (apply system-qemu-image/shared-store-script
-         (immutable-vm-operating-system vm)
+         (operating-system-with-persistence (immutable-vm-operating-system vm))
          (immutable-vm-lowering-arguments vm system target)))
 
 (define (immutable-vm-etc-files config)

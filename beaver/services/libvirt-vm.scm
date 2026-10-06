@@ -284,7 +284,7 @@ UUID implementations in other languages."
     (#f "")
     ((source target)
      (string-append
-      "    <filesystem type='mount' accessmode='squash'>\n"
+      "    <filesystem type='mount' accessmode='mapped'>\n"
       "      <driver type='path'/>\n"
       "      <source dir='" (xml-escape source) "'/>\n"
       "      <target dir='" (xml-escape target) "'/>\n"
