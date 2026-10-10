@@ -64,7 +64,7 @@
                 libvirt-vm-domain-configuration-additional-disks
                 (default '()))          ; Extra raw virtio disks, not bootable.
   (virtio9p     libvirt-vm-domain-configuration-virtio9p
-                (default #f))           ; (HOST-DIRECTORY MOUNT-TAG) or #f.
+                (default #f))           ; Common single/multiple share syntax.
   (autostart?   libvirt-vm-domain-configuration-autostart?
                 (default #t)))          ; Shepherd auto-start, not libvirt XML autostart
 
@@ -204,21 +204,6 @@ UUID implementations in other languages."
            image-path))
   disks)
 
-(define (validate-virtio9p name share)
-  (match share
-    (#f #f)
-    (((? string? source) (? string? target))
-     (assert-absolute-path "libvirt VM virtio9p source" name source)
-     (when (string-null? target)
-       (error "libvirt VM virtio9p target must be a non-empty string"
-              name
-              target))
-     share)
-    (_
-     (error "libvirt VM virtio9p must be #f or a (source target) list"
-            name
-            share))))
-
 (define (validate-libvirt-vm-domain vm)
   (unless (libvirt-vm-domain-configuration? vm)
     (error "invalid libvirt VM domain configuration" vm))
@@ -243,7 +228,7 @@ UUID implementations in other languages."
       (error "libvirt VM vcpu must be a positive integer" name vcpu))
     (assert-absolute-path "libvirt VM image-path" name image-path)
     (validate-additional-disks name image-path additional-disks)
-    (validate-virtio9p name virtio9p)
+    (normalize-virtio9p-shares name virtio9p)
     (unless (and (string? bridge) (not (string-null? bridge)))
       (error "libvirt VM bridge must be a non-empty string" name bridge))
     (unless (and (string? user) (not (string-null? user)))
@@ -354,7 +339,8 @@ UUID implementations in other languages."
       (map additional-disk->xml
            additional-disks
            (iota (length additional-disks) 1)))
-     (virtio9p->xml virtio9p)
+     (string-concatenate
+      (map virtio9p->xml (normalize-virtio9p-shares raw-name virtio9p)))
      "    <interface type='bridge'>\n"
      "      <mac address='" mac-address "'/>\n"
      "      <source bridge='" bridge "'/>\n"

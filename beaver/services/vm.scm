@@ -11,8 +11,33 @@
             vm-name->tap-name
             bridge->service-provision
             mac-address->tap-mac-address
+            normalize-virtio9p-shares
             plist-ref
             plist-has-key?))
+
+(define* (normalize-virtio9p-shares name value #:key (reserved-tags '()))
+  "Normalize the common VM share syntax to a validated list of (source tag).
+Accept #f, (), the legacy single pair, or a list of pairs.  RESERVED-TAGS
+belongs to the backend, for example the immutable VM's persistence export."
+  (let ((shares (match value
+                  (#f '())
+                  (((? string?) (? string?)) (list value))
+                  ((? list?) value)
+                  (_ (error "VM virtio9p must be #f, (source tag), or a list of shares"
+                            name value)))))
+    (fold (lambda (share tags)
+            (match share
+              (((? string? source) (? string? tag))
+               (unless (string-prefix? "/" source)
+                 (error "VM virtio9p source must be absolute" name source))
+               (when (string-null? tag)
+                 (error "VM virtio9p tag must not be empty" name))
+               (when (member tag tags)
+                 (error "duplicate or reserved VM virtio9p tag" name tag))
+               (cons tag tags))
+              (_ (error "VM virtio9p share must be (source tag)" name share))))
+          reserved-tags shares)
+    shares))
 
 (define %missing-plist-value (list 'missing-plist-value))
 

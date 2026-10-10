@@ -93,18 +93,6 @@
   (unless (and (string? path) (string-prefix? "/" path))
     (error what "must be an absolute path" name path)))
 
-(define (validate-virtio9p name share)
-  (match share
-    (#f #t)
-    (((? string? source) (? string? tag))
-     (assert-absolute-path "immutable VM virtio9p source" name source)
-     (when (string-null? tag)
-       (error "immutable VM virtio9p tag must not be empty" name))
-     (when (string=? tag %immutable-vm-state-tag)
-       (error "virtio9p tag is reserved for immutable VM persistence" name tag))
-     #t)
-    (_ (error "immutable VM virtio9p must be #f or (source tag)" name share))))
-
 (define (effective-mac-address vm)
   (or (immutable-vm-mac-address vm)
       (deterministic-mac-address (immutable-vm-name vm))))
@@ -146,7 +134,8 @@
               disks)
     (unless (= (length disks) (length (delete-duplicates disks)))
       (error "immutable VM additional-disks contains duplicates" name disks))
-    (validate-virtio9p name (immutable-vm-virtio9p vm))
+    (normalize-virtio9p-shares name (immutable-vm-virtio9p vm)
+                              #:reserved-tags (list %immutable-vm-state-tag))
     (unless (and (list? options) (every string? options))
       (error "immutable VM qemu-options must be a list of strings" name options))
     (unless (boolean? (immutable-vm-autostart? vm))
@@ -228,15 +217,26 @@
      (list "-drive" (string-append "file=" path ",format=raw,if=virtio")))
    disks))
 
+(define (qemu-option-escape value)
+  ;; QEMU key/value options escape a literal comma by doubling it.
+  (string-join (string-split value #\,) ",,"))
+
+(define (shell-quote-argument value)
+  ;; system-qemu-image/shared-store-script joins OPTIONS into a shell command.
+  (string-append "'" (string-join (string-split value #\') "'\\''") "'"))
+
 (define* (virtio9p-options share #:optional (id "fs9p"))
   (match share
     (#f '())
     ((source tag)
      (list "-fsdev"
-           (string-append "local,id=" id ",path=" source
-                          ",security_model=mapped-xattr")
+           (shell-quote-argument
+            (string-append "local,id=" id ",path=" (qemu-option-escape source)
+                           ",security_model=mapped-xattr"))
            "-device"
-           (string-append "virtio-9p-pci,fsdev=" id ",mount_tag=" tag)))))
+           (shell-quote-argument
+            (string-append "virtio-9p-pci,fsdev=" id ",mount_tag="
+                           (qemu-option-escape tag)))))))
 
 (define (managed-qemu-options vm)
   (let* ((runtime (immutable-vm-runtime-directory vm))
@@ -259,7 +259,13 @@
       (list (immutable-vm-state-directory (immutable-vm-name vm))
             %immutable-vm-state-tag)
       "immutable-state")
-     (virtio9p-options (immutable-vm-virtio9p vm))
+     (let ((shares (normalize-virtio9p-shares
+                    (immutable-vm-name vm) (immutable-vm-virtio9p vm)
+                    #:reserved-tags (list %immutable-vm-state-tag))))
+       (append-map (lambda (share index)
+                     (virtio9p-options share
+                                       (string-append "fs9p-" (number->string index))))
+                   shares (iota (length shares))))
      ;; Deliberately last: this is an operator-owned escape hatch.
      (immutable-vm-qemu-options vm))))
 

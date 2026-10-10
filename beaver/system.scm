@@ -868,9 +868,11 @@ prefix.  Multiple VMs sharing a suffix may all use IPv6 because their domain id
 selects the host part; only one of them may configure the suffix IPv4 address.
 An entry carrying #:os is an immutable shared-store QEMU VM; an entry without
 #:os is a mutable libvirt VM.  Common optional fields are #:memory, #:vcpu,
-#:autostart?, #:mac-address, #:disks, and #:virtio9p.  Mutable-only fields are
-#:image-path, #:disk-format, and #:domain-type.  Immutable-only #:qemu-options
-is an operator-owned escape hatch appended after managed QEMU arguments.
+#:autostart?, #:mac-address, #:disks, and #:virtio9p.
+
+Mutable-only fields are #:image-path, #:disk-format, and #:domain-type.
+Immutable-only #:qemu-options is an operator-owned escape hatch appended after
+managed QEMU arguments.
 
 This function remains the sole owner of tenant users and bridges.  It installs
 libvirt infrastructure only when at least one mutable VM is present."
